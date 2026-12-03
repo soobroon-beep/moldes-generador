@@ -307,6 +307,9 @@ async function segment(opt={}){
   const rgba=x.getImageData(0,0,W,H).data;st.W=W;st.H=H;st.rgba=rgba;
   const N=W*H,L=new Float32Array(N*3);
   for(let i=0;i<N;i++){const v=lab(rgba[i*4],rgba[i*4+1],rgba[i*4+2]);L[i*3]=v[0];L[i*3+1]=v[1];L[i*3+2]=v[2]}
+  // ¿es un dibujo de línea en blanco y negro? entonces cada zona cerrada por la línea es una pieza
+  {let wh=0,dk=0,ch=0,n=0;for(let i=0;i<N;i+=7){const l=L[i*3];n++;if(l>85)wh++;else if(l<40)dk++;ch+=Math.hypot(L[i*3+1],L[i*3+2])}
+   st.dibujo=wh>n*.45&&dk>n*.015&&ch/n<7;if(st.dibujo)return segDibujo(W,H,N,L)}
   for(let pass=0;pass<2;pass++){const T=new Float32Array(L);for(let y=1;y<H-1;y++)for(let x0=1;x0<W-1;x0++){const i=y*W+x0;for(let k=0;k<3;k++){let s=0;for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++)s+=T[((y+dy)*W+x0+dx)*3+k];L[i*3+k]=s/9}}}
   await tick();
   // 1. fuerza de orilla (gradiente de color) en cada punto
@@ -375,6 +378,31 @@ async function segment(opt={}){
   renumber();geometry();const sg=suggest();refresh();busy('');
   return sg;
 }
+function segDibujo(W,H,N,L){
+  {const im=st.img,sc=Math.min(1,1800/Math.max(im.naturalWidth,im.naturalHeight));W=Math.round(im.naturalWidth*sc);H=Math.round(im.naturalHeight*sc);N=W*H;
+   const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d',{willReadFrequently:true});x.fillStyle='#fff';x.fillRect(0,0,W,H);x.drawImage(im,0,0,W,H);const rgba=x.getImageData(0,0,W,H).data;st.W=W;st.H=H;st.rgba=rgba;
+   L=new Float32Array(N*3);for(let i=0;i<N;i++)L[i*3]=(0.2126*rgba[i*4]+0.7152*rgba[i*4+1]+0.0722*rgba[i*4+2])/2.55}
+  const alto=+$('#mAlto').value||40,s0=alto*10/(H*.85),line=new Uint8Array(N);for(let i=0;i<N;i++)line[i]=L[i*3]<86?1:0;
+  const D=new Float32Array(N);for(let i=0;i<N;i++)D[i]=line[i]?1e9:0;
+  for(let y=1;y<H;y++)for(let x=1;x<W-1;x++){const i=y*W+x;if(D[i])D[i]=Math.min(D[i],D[i-1]+1,D[i-W]+1,D[i-W-1]+1.414,D[i-W+1]+1.414)}
+  for(let y=H-2;y>=0;y--)for(let x=W-2;x>0;x--){const i=y*W+x;if(D[i])D[i]=Math.min(D[i],D[i+1]+1,D[i+W]+1,D[i+W+1]+1.414,D[i+W-1]+1.414)}
+  // grosor normal de la línea: lo que pase de ~2 veces es relleno negro (pupilas, copete)
+  const ds=[];for(let i=0;i<N;i+=3)if(line[i]&&D[i]<1e8)ds.push(D[i]);ds.sort((a,b)=>a-b);const thr=Math.max(3.5,(ds[Math.floor(ds.length*.8)]||2)*2.1);
+  const lab=new Int32Array(N).fill(-1),stack=new Int32Array(N),neg=[];let nr=0;const minA=Math.max(10,Math.PI*(1.0/s0)**2);
+  const grow=(i,ok)=>{let sp=0,cnt=0;const mem=[];stack[sp++]=i;lab[i]=nr;while(sp){const p=stack[--sp];mem.push(p);cnt++;const px=p%W;for(const r of [px>0?p-1:-1,px<W-1?p+1:-1,p-W,p+W]){if(r<0||r>=N||lab[r]>=0||!ok(r))continue;lab[r]=nr;stack[sp++]=r}}return mem};
+  // cerrar aberturas chicas de la línea (hasta ~4 px) sin cerrar las costuras punteadas
+  const lc=line.slice();{const R=3;for(let i=0;i<N;i++)if(line[i]){const x0=i%W,y0=(i/W)|0;for(let dy=-R;dy<=R;dy++)for(let dx=-R;dx<=R;dx++){const xx=x0+dx,yy=y0+dy;if(xx>=0&&yy>=0&&xx<W&&yy<H&&dx*dx+dy*dy<=R*R)lc[yy*W+xx]=1}}}
+  for(let i=0;i<N;i++){if(lab[i]>=0||lc[i])continue;const m=grow(i,r=>!lc[r]);if(m.length<minA){for(const p of m)lab[p]=-2}else{neg.push(false);nr++}}
+  for(let i=0;i<N;i++){if(lab[i]>=0||!line[i]||D[i]<thr+2)continue;const m=grow(i,r=>lab[r]<0&&line[r]&&D[r]>=thr*.6);if(m.length<minA*.5){for(const p of m)lab[p]=-2}else{neg.push(true);nr++}}
+  // las líneas se reparten entre las piezas vecinas (la orilla queda a media línea)
+  let fr=[];for(let i=0;i<N;i++){if(lab[i]===-2)lab[i]=-1;}
+  for(let i=0;i<N;i++)if(lab[i]>=0){const x=i%W;for(const r of [x>0?i-1:-1,x<W-1?i+1:-1,i-W,i+W])if(r>=0&&r<N&&lab[r]<0){fr.push(i);break}}
+  while(fr.length){const nx=[];for(const i of fr){const x=i%W;for(const r of [x>0?i-1:-1,x<W-1?i+1:-1,i-W,i+W])if(r>=0&&r<N&&lab[r]<0){lab[r]=lab[i];nx.push(r)}}fr=nx}
+  for(let i=0;i<N;i++)if(lab[i]<0)lab[i]=0;
+  st.lab=lab;st.undo=[];st.sel=-1;st.Q=new Uint8Array(N);
+  st.pcs=[...Array(nr)].map((_,id)=>({id,dead:false,name:'',qty:1,color:neg[id]?'Negro':'',nota:'',fondo:false,aparte:false,manualColor:!!neg[id]}));
+  stats(true);const per=2*(W+H);for(const p of st.pcs)if(p.border>per*.08){p.fondo=true;p.fl=true}
+  renumber();geometry();const sg=suggest();refresh();busy('');return sg}
 function stats(auto){
   const {W,H,lab:pix,rgba}=st,N=W*H;
   for(const p of st.pcs){p.area=0;p.r=p.g=p.b=0;p.x0=1e9;p.y0=1e9;p.x1=-1;p.y1=-1;p.border=0}
@@ -531,7 +559,7 @@ async function nombrar(){
   const prompt=`Trabajas para "Moldes y Diseños Gaby's" (moldes para figuras de fieltro). Imagen 1: foto de la figura terminada${$('#mNom').value?` ("${$('#mNom').value}")`:''}. Imagen 2: la misma figura con cada pieza detectada y numerada.
 Piezas (número: color detectado, tamaño, posición %):
 ${lista}
-Para cada número di qué pieza real es. Estilo Gaby's: "Cabeza dos piezas negro", "Cara una pieza marfil", "Mono dos piezas rosa brisa", "Patitas dos piezas amarillo girasol, cada uno rellenar", "Aletas dos piezas negro", "Panza de pingüina una pieza marfil", "Ojos de santa 1 pza blanco", "Int de ojos 1 pza negro", "Bigote 2 pzas marfil rellenar".
+${st.dibujo?'OJO: la imagen 1 es un DIBUJO de línea sin colores; elige tú el color de fieltro más adecuado para cada pieza, pensando en cómo quedaría bonita la figura (por ejemplo pingüino con cabeza negra y cara blanca, mejillas rosa, pico naranja). Las líneas punteadas son costuras, no piezas.\n':''}Para cada número di qué pieza real es. Estilo Gaby's: "Cabeza dos piezas negro", "Cara una pieza marfil", "Mono dos piezas rosa brisa", "Patitas dos piezas amarillo girasol, cada uno rellenar", "Aletas dos piezas negro", "Panza de pingüina una pieza marfil", "Ojos de santa 1 pza blanco", "Int de ojos 1 pza negro", "Bigote 2 pzas marfil rellenar".
 - nombre: corto, español con buena ortografía y acentos, mayúscula inicial (Cabeza, Cuerpo, Aleta, Ojo, Int de ojo, Brillo de ojo, Pico, Mejilla, Moño, Regalo, Gorro, Bufanda…); si hay dos personajes distínguelos (Cuerpo de pingüinita).
 - cantidad: 2 si lleva frente y respaldo (cuerpos y cabezas rellenas) o es un par igual; si no 1.
 - color: SIEMPRE uno de: ${colores}.
