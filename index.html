@@ -58,9 +58,9 @@ section.view[hidden]{display:none}
 <header class="top">
   <h1>Moldes <b>Gaby's</b> · generador</h1>
   <nav class="steps" id="steps">
-    <button data-v="foto" aria-current="true">1 · Foto</button>
-    <button data-v="piezas">2 · Piezas</button>
-    <button data-v="molde">3 · Molde</button>
+    <button data-v="foto" aria-current="true">Nuevo molde</button>
+    <button data-v="molde">Molde</button>
+    <button data-v="piezas">Corregir piezas</button>
     <button data-v="ajustes">Ajustes</button>
   </nav>
 </header>
@@ -85,14 +85,15 @@ section.view[hidden]{display:none}
       <h2 style="font-size:22px">Datos del modelo</h2>
       <label for="mNum">Número de modelo</label><input id="mNum" inputmode="numeric" placeholder="1266">
       <label for="mNom">Nombre del modelo</label><input id="mNom" placeholder="Cortineros de pingüinos con regalo">
-      <label for="mAlto">Altura real de la figura (cm)</label><input id="mAlto" type="number" min="3" step="0.5" value="40">
+      <label for="mAlto">Altura aproximada de la figura (cm)</label><input id="mAlto" type="number" min="3" step="0.5" value="40">
       <p class="muted" id="mAncho">El ancho se calcula solo al detectar las piezas.</p>
       <ul class="tips muted">
         <li>Foto de frente, con la figura plana y sin inclinar.</li>
         <li>Fondo liso (pared o tela de un solo color) y buena luz pareja, sin flash.</li>
         <li>Que la figura llene casi toda la foto.</li>
       </ul>
-      <button class="pri" id="goPiezas" disabled style="width:100%">Detectar piezas</button>
+      <button class="pri" id="goPiezas" disabled style="width:100%;min-height:56px;font-size:18px">Crear molde</button>
+      <p class="muted" style="margin:8px 0 0">La app busca todas las piezas, les pone nombre y color, arma el molde a tamaño real y lo revisa. Tarda como un minuto.</p>
     </div>
   </div>
 </section>
@@ -158,8 +159,26 @@ section.view[hidden]{display:none}
 .opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:4px 14px}
 textarea{min-height:110px}
 </style>
+<style>
+.rb{border-radius:16px;padding:16px;border:2px solid var(--line);margin-bottom:14px;background:var(--card)}
+#rbT{font-size:22px}#rbT.good{color:var(--ok)}#rbT.bad{color:#c8102e}
+.rb ul{list-style:none;padding:0;margin:10px 0 0;display:flex;flex-direction:column;gap:6px}
+.rb li{display:grid;grid-template-columns:26px minmax(0,1fr);gap:8px;font-size:14px}
+.rb .ic{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-weight:800;color:#fff;background:var(--ok);font-size:12px}
+.rb .warn .ic{background:#e08a00}.rb .err .ic{background:#c8102e}
+.rb details summary{cursor:pointer;font-weight:700;margin-top:8px}
+details.more{margin-top:14px}details.more summary{cursor:pointer;font-weight:700;color:var(--mut)}
+.dl{display:flex;gap:10px;flex-wrap:wrap}.dl .pri{min-height:56px;font-size:18px;flex:1 1 260px}
+</style>
 <section class="view" id="v-molde" hidden>
+  <div class="rb"><h2 id="rbT">Molde</h2><details><summary>Ver la revisión completa</summary><ul id="rbL"></ul></details></div>
   <div class="card">
+    <div class="dl">
+      <button class="pri" id="dPdf">Descargar PDF para plotter (60 cm)</button>
+      <button id="dPdfL">PDF en hojas carta</button>
+    </div>
+    <p class="muted" id="mInfo"></p>
+    <details class="more"><summary>Más opciones</summary>
     <div class="opts">
       <div><label for="oAco">Acomodo</label><select id="oAco"><option value="auto">Automático</option><option value="armada">Figura armada</option><option value="piezas">Piezas sueltas acomodadas</option></select></div>
       <div><label for="oSal">Vista previa</label><select id="oSal"><option value="plotter">Solo tira de plotter</option><option value="carta">Tira + hojas carta</option></select></div>
@@ -172,12 +191,10 @@ textarea{min-height:110px}
       <div><label for="oIns">Instrucciones</label><textarea id="oIns"></textarea></div>
     </div>
     <div class="row" style="margin-top:14px">
-      <button class="pri" id="dPdf">PDF para plotter (60 cm)</button>
       <button id="dPng">Imagen para plotter (PNG)</button>
       <button id="dSvg">SVG para editar</button>
-      <button id="dPdfL">PDF en hojas carta</button>
     </div>
-    <p class="muted" id="mInfo"></p>
+    </details>
   </div>
   <div class="pages" id="pages"></div>
 </section>
@@ -261,17 +278,29 @@ for(const k in DEF)if(set[k]==null)set[k]=DEF[k];
 const saveSet=()=>{LS.set('set',set)};
 
 /* ---------- Navegación ---------- */
-function show(v){for(const b of document.querySelectorAll('#steps button'))b.setAttribute('aria-current',b.dataset.v===v);for(const s of document.querySelectorAll('section.view'))s.hidden=s.id!=='v-'+v;if(v==='molde')buildMolde();window.scrollTo(0,0)}
+function show(v){if(v==='molde'&&st.pcs.length){setTimeout(()=>{const C=checks();if(st.rev)C.push(st.rev.sig===sig()?st.rev.ai:{ok:'warn',t:'Revisión con IA',d:'Cambiaste piezas; se vuelve a revisar al descargar.'});renderRev(C)},0)}for(const b of document.querySelectorAll('#steps button'))b.setAttribute('aria-current',b.dataset.v===v);for(const s of document.querySelectorAll('section.view'))s.hidden=s.id!=='v-'+v;if(v==='molde')buildMolde();window.scrollTo(0,0)}
 $('#steps').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if((b.dataset.v==='piezas'||b.dataset.v==='molde')&&!st.pcs.length){toast('Primero sube una foto');return}show(b.dataset.v)});
 
 /* ---------- Paso 1: foto ---------- */
 $('#fileIn').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;const u=URL.createObjectURL(f);const im=new Image();im.onload=()=>{st.img=im;st.file=f;$('#dropTxt').innerHTML='';const t=document.createElement('img');t.src=u;t.alt='Foto de la figura';$('#dropTxt').append(t);$('#goPiezas').disabled=false};im.src=u});
 $('#mAlto').addEventListener('input',e=>{$('#oAlto').value=e.target.value});
-$('#goPiezas').addEventListener('click',async()=>{await segment();show('piezas')});
+$('#goPiezas').addEventListener('click',crear);
+async function crear(){
+  if(!st.img)return toast('Primero sube la foto');if(!$('#mNum').value.trim()||!$('#mNom').value.trim())return toast('Pon el número y el nombre del modelo');
+  $('#oAlto').value=$('#mAlto').value;st.matEdit=false;st.insEdit=false;st.rev=null;$('#oMat').value='';$('#oIns').value='';
+  const paso=t=>{busy(t)};
+  try{
+    let det=+$('#sD').value;await segment({det});
+    if(provider()){paso('La IA está viendo la figura y nombrando cada pieza…');await nombrar()}
+    paso('Armando el molde a tamaño real…');await tick();buildMolde();
+    paso('Revisando que no falte ninguna pieza…');let C=await fullReview(true);
+    if(st.rev.ai.faltan.length&&det<10){det=Math.min(10,det+1);paso('Faltaban piezas: buscando con más detalle…');await segment({det});if(provider())await nombrar();buildMolde();paso('Revisando otra vez…');C=await fullReview(true)}
+    busy('');show('molde');
+  }catch(e){console.error(e);busy('');toast('Algo falló, intenta de nuevo')}}
 
 /* ---------- Segmentación ---------- */
-async function segment(){
-  if(!st.img)return;busy('Buscando las piezas…');await tick();
+async function segment(opt={}){
+  if(!st.img)return;busy('Buscando las piezas por su silueta…');await tick();
   const MAX=1000,im=st.img,sc=Math.min(1,MAX/Math.max(im.naturalWidth,im.naturalHeight));
   const W=Math.max(8,Math.round(im.naturalWidth*sc)),H=Math.max(8,Math.round(im.naturalHeight*sc));
   const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(im,0,0,W,H);
@@ -280,47 +309,71 @@ async function segment(){
   for(let i=0;i<N;i++){const v=lab(rgba[i*4],rgba[i*4+1],rgba[i*4+2]);L[i*3]=v[0];L[i*3+1]=v[1];L[i*3+2]=v[2]}
   for(let pass=0;pass<2;pass++){const T=new Float32Array(L);for(let y=1;y<H-1;y++)for(let x0=1;x0<W-1;x0++){const i=y*W+x0;for(let k=0;k<3;k++){let s=0;for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++)s+=T[((y+dy)*W+x0+dx)*3+k];L[i*3+k]=s/9}}}
   await tick();
-  // k-means
-  let seed=12345;const rnd=()=>(seed=(seed*1103515245+12345)>>>0)/4294967296;const K=+$('#sK').value,S=Math.min(N,8000),smp=new Int32Array(S);for(let i=0;i<S;i++)smp[i]=Math.floor(rnd()*N);
-  const dist=(i,c)=>{const dl=(L[i*3]-c[0])*.6,da=L[i*3+1]-c[1],db=L[i*3+2]-c[2];return dl*dl+da*da+db*db};
-  const C=[[...L.slice(smp[0]*3,smp[0]*3+3)]];
-  const md=new Float32Array(S).fill(1e12);
-  while(C.length<K){let tot=0;for(let j=0;j<S;j++){md[j]=Math.min(md[j],dist(smp[j],C[C.length-1]));tot+=md[j]}let r=rnd()*tot,j=0;for(;j<S-1;j++){r-=md[j];if(r<=0)break}C.push([...L.slice(smp[j]*3,smp[j]*3+3)])}
-  const asg=new Uint8Array(S);
-  for(let it=0;it<14;it++){const acc=C.map(()=>[0,0,0,0]);for(let j=0;j<S;j++){let b=0,bd=1e12;for(let k=0;k<K;k++){const d=dist(smp[j],C[k]);if(d<bd){bd=d;b=k}}asg[j]=b;const a=acc[b];a[0]+=L[smp[j]*3];a[1]+=L[smp[j]*3+1];a[2]+=L[smp[j]*3+2];a[3]++}for(let k=0;k<K;k++)if(acc[k][3])C[k]=[acc[k][0]/acc[k][3],acc[k][1]/acc[k][3],acc[k][2]/acc[k][3]]}
-  let q=new Uint8Array(N);for(let i=0;i<N;i++){let b=0,bd=1e12;for(let k=0;k<K;k++){const d=dist(i,C[k]);if(d<bd){bd=d;b=k}}q[i]=b}
+  // 1. fuerza de orilla (gradiente de color) en cada punto
+  const G=new Float32Array(N);
+  for(let y=1;y<H-1;y++)for(let x0=1;x0<W-1;x0++){const i=y*W+x0;let s=0;for(let k=0;k<3;k++){const a=(j)=>L[j*3+k];
+    const gx=a(i-W+1)+2*a(i+1)+a(i+W+1)-a(i-W-1)-2*a(i-1)-a(i+W-1),gy=a(i+W-1)+2*a(i+W)+a(i+W+1)-a(i-W-1)-2*a(i-W)-a(i-W+1);s+=(k?1.4:1)*(gx*gx+gy*gy)}G[i]=Math.sqrt(s)}
+  const smp=[];for(let i=0;i<N;i+=37)smp.push(G[i]);smp.sort((a,b)=>a-b);const p98=smp[Math.floor(smp.length*.98)]||1;
+  const Q=new Uint8Array(N);for(let i=0;i<N;i++)Q[i]=Math.min(255,Math.round(G[i]/p98*255));
+  // 2. muchos pedacitos que respetan las orillas (watershed fino)
+  const det=opt.det??+$('#sD').value,tLow=10;
+  const lab0=new Int32Array(N).fill(-1),stack=new Int32Array(N);let nr=0;
+  for(let i=0;i<N;i++){if(lab0[i]>=0||Q[i]>=tLow)continue;let sp=0;stack[sp++]=i;lab0[i]=nr;while(sp){const p=stack[--sp],px=p%W;for(const r of [px>0?p-1:-1,px<W-1?p+1:-1,p-W,p+W]){if(r<0||r>=N||lab0[r]>=0||Q[r]>=tLow)continue;lab0[r]=nr;stack[sp++]=r}}nr++}
+  if(!nr){lab0.fill(0);nr=1}
+  const B=Array.from({length:256},()=>[]),inq=new Uint8Array(N);
+  const nbs=p=>{const px=p%W;return[px>0?p-1:-1,px<W-1?p+1:-1,p>=W?p-W:-1,p<N-W?p+W:-1]};
+  for(let p=0;p<N;p++)if(lab0[p]>=0)for(const r of nbs(p))if(r>=0&&lab0[r]<0&&!inq[r]){inq[r]=1;B[Q[r]].push(r)}
+  for(let lv=0;lv<256;lv++){const bk=B[lv];while(bk.length){const p=bk.pop();if(lab0[p]>=0)continue;let best=-1,bg=1e9;for(const r of nbs(p))if(r>=0&&lab0[r]>=0&&Q[r]<bg){bg=Q[r];best=lab0[r]}lab0[p]=best;
+    for(const r of nbs(p))if(r>=0&&lab0[r]<0&&!inq[r]){inq[r]=1;B[Math.max(lv,Q[r])].push(r)}}}
+  for(let i=0;i<N;i++)if(lab0[i]<0)lab0[i]=0;
   await tick();
-  // filtro de moda 5x5
-  {const o=new Uint8Array(q),cnt=new Int32Array(K);for(let y=0;y<H;y++)for(let x0=0;x0<W;x0++){cnt.fill(0);for(let dy=-2;dy<=2;dy++){const yy=y+dy;if(yy<0||yy>=H)continue;for(let dx=-2;dx<=2;dx++){const xx=x0+dx;if(xx<0||xx>=W)continue;cnt[o[yy*W+xx]]++}}let b=o[y*W+x0],bc=0;for(let k=0;k<K;k++)if(cnt[k]>bc){bc=cnt[k];b=k}q[y*W+x0]=b}}
-  // componentes conexas
-  const comp=new Int32Array(N).fill(-1),stack=new Int32Array(N);let nc=0;const area=[];
-  for(let i=0;i<N;i++){if(comp[i]>=0)continue;let sp=0;stack[sp++]=i;comp[i]=nc;let a=0;while(sp){const p=stack[--sp];a++;const px=p%W;const nb=[px>0?p-1:-1,px<W-1?p+1:-1,p-W,p+W];for(const r of nb){if(r<0||r>=N||comp[r]>=0||q[r]!==q[i])continue;comp[r]=nc;stack[sp++]=r}}area.push(a);nc++}
-  // listas de pixeles por componente
-  const start=new Int32Array(nc+1);for(let i=0;i<N;i++)start[comp[i]+1]++;for(let k=0;k<nc;k++)start[k+1]+=start[k];const ord=new Int32Array(N),fill=start.slice();for(let i=0;i<N;i++)ord[fill[comp[i]]++]=i;
-  // unir pedacitos
-  const minA=Math.max(6,N*[0,.00004,.00008,.00015,.00025,.0004,.0007,.0011,.0017,.0025,.004][+$('#sD').value]);
-  const par=new Int32Array(nc);for(let k=0;k<nc;k++)par[k]=k;const find=k=>{while(par[k]!==k){par[k]=par[par[k]];k=par[k]}return k};
-  const mem=new Map();const ar=area.slice();
-  const small=[...Array(nc).keys()].filter(k=>area[k]<minA).sort((a,b)=>area[a]-area[b]);
-  for(const k0 of small){const r=find(k0);if(ar[r]>=minA)continue;const ms=mem.get(r)||[r];const cnt=new Map();
-    for(const m of ms)for(let t=start[m];t<start[m+1];t++){const p=ord[t],px=p%W;for(const nb of [px>0?p-1:-1,px<W-1?p+1:-1,p-W,p+W]){if(nb<0||nb>=N)continue;const rr=find(comp[nb]);if(rr!==r)cnt.set(rr,(cnt.get(rr)||0)+1)}}
-    let tg=-1,tc=0;for(const [k,v] of cnt)if(v>tc){tc=v;tg=k}if(tg<0)continue;par[r]=tg;ar[tg]+=ar[r];const mt=mem.get(tg)||[tg];mem.set(tg,mt.concat(ms));mem.delete(r)}
-  const idOf=new Map();const pix=new Int32Array(N);for(let i=0;i<N;i++){const r=find(comp[i]);let id=idOf.get(r);if(id==null){id=idOf.size;idOf.set(r,id)}pix[i]=id}
-  st.lab=pix;st.undo=[];st.sel=-1;
+  // 3. se juntan pedacitos del mismo color sin orilla de por medio (de los más parecidos a los menos)
+  const S=new Float64Array(nr*4);for(let i=0;i<N;i++){const r=lab0[i]*4;S[r]+=L[i*3];S[r+1]+=L[i*3+1];S[r+2]+=L[i*3+2];S[r+3]++}
+  const adj=Array.from({length:nr},()=>new Map());
+  for(let y=0;y<H;y++)for(let x0=0;x0<W;x0++){const i=y*W+x0,a=lab0[i];for(const j of [x0<W-1?i+1:-1,y<H-1?i+W:-1]){if(j<0)continue;const b=lab0[j];if(a===b)continue;const g=(Q[i]+Q[j])/2;for(const [u,v] of [[a,b],[b,a]]){const e=adj[u].get(v);if(e){e[0]+=g;e[1]++}else adj[u].set(v,[g,1])}}}
+  const alto=+$('#mAlto').value||40,s0=alto*10/(H*.8),minA=Math.max(8,Math.PI*(3/s0)**2);
+  const T=[0,24,21,18.5,16.5,15,13.5,12,10.5,9,7.5][det];
+  const cost=(a,b,e)=>{const A=a*4,Bb=b*4,nA=S[A+3],nB=S[Bb+3];const dl=(S[A]/nA-S[Bb]/nB)*.55,da=S[A+1]/nA-S[Bb+1]/nB,db=S[A+2]/nA-S[Bb+2]/nB;let c=Math.sqrt(dl*dl+da*da+db*db)+e[0]/e[1]/255*48;if(Math.min(nA,nB)<minA)c*=.25;return c};
+  const heap=[];const hpush=x=>{heap.push(x);let i=heap.length-1;while(i){const p=(i-1)>>1;if(heap[p][0]<=x[0])break;heap[i]=heap[p];i=p}heap[i]=x};
+  const hpop=()=>{const top=heap[0],last=heap.pop();if(heap.length){let i=0;const n=heap.length;for(;;){let l=2*i+1,r=l+1,m=i;if(l<n&&heap[l][0]<(m===i?last[0]:heap[m][0]))m=l;if(r<n&&heap[r][0]<(m===i?last[0]:heap[m][0]))m=r;if(m===i)break;heap[i]=heap[m];i=m}heap[i]=last}return top};
+  const ver=new Int32Array(nr),alive=new Uint8Array(nr).fill(1),par=new Int32Array(nr);for(let k=0;k<nr;k++)par[k]=k;
+  for(let a=0;a<nr;a++)for(const [b,e] of adj[a])if(a<b)hpush([cost(a,b,e),a,b,0,0]);
+  while(heap.length){const [c,a,b,va,vb]=hpop();if(c>T)break;if(!alive[a]||!alive[b]||ver[a]!==va||ver[b]!==vb)continue;
+    // b se une a a
+    for(let t=0;t<4;t++)S[a*4+t]+=S[b*4+t];alive[b]=0;par[b]=a;ver[a]++;
+    for(const [n,e] of adj[b]){if(n===a)continue;const ea=adj[a].get(n);if(ea){ea[0]+=e[0];ea[1]+=e[1]}else adj[a].set(n,[e[0],e[1]]);const en=adj[n];const eb=en.get(b);en.delete(b);const x=en.get(a);if(x){x[0]+=eb[0];x[1]+=eb[1]}else en.set(a,[eb[0],eb[1]])}
+    adj[a].delete(b);adj[b]=new Map();
+    for(const [n,e] of adj[a])hpush([cost(a,n,e),a,n,ver[a],ver[n]])}
+  // pedacitos que quedaron muy chicos: con el vecino de orilla más débil
+  for(let a=0;a<nr;a++){if(!alive[a]||S[a*4+3]>=minA)continue;let best=-1,bg=1e9;for(const [n,e] of adj[a]){const g=e[0]/e[1];if(alive[n]&&g<bg){bg=g;best=n}}if(best<0)continue;
+    for(let t=0;t<4;t++)S[best*4+t]+=S[a*4+t];alive[a]=0;par[a]=best;for(const [n,e] of adj[a]){if(n===best)continue;const eb=adj[best].get(n);if(eb){eb[0]+=e[0];eb[1]+=e[1]}else adj[best].set(n,[e[0],e[1]]);const en=adj[n];en.delete(a);const x=en.get(best);if(x){x[0]+=e[0];x[1]+=e[1]}else en.set(best,[e[0],e[1]])}adj[best].delete(a)}
+  const find=k=>{while(par[k]!==k){par[k]=par[par[k]];k=par[k]}return k};
+  const tB=60,tC=T;
+  const idOf=new Map(),pix=new Int32Array(N);for(let i=0;i<N;i++){const r=find(lab0[i]);let id=idOf.get(r);if(id==null){id=idOf.size;idOf.set(r,id)}pix[i]=id}
+  st.lab=pix;st.undo=[];st.sel=-1;st.Q=Q;
   st.pcs=[...Array(idOf.size)].map((_,id)=>({id,dead:false,name:'',qty:1,color:'',nota:'',fondo:false,aparte:false,manualColor:false}));
   stats(true);
-  // fondo: colores que dominan la orilla de la foto, conectados con la orilla
-  {const bc=new Int32Array(K);let nb=0;for(let x0=0;x0<W;x0++){bc[q[x0]]++;bc[q[(H-1)*W+x0]]++;nb+=2}for(let y=0;y<H;y++){bc[q[y*W]]++;bc[q[y*W+W-1]]++;nb+=2}
-   const bg=new Uint8Array(K);for(let k=0;k<K;k++)if(bc[k]>nb*.06)bg[k]=1;
-   const fl=new Uint8Array(N);let sp=0;const pu=i=>{if(!fl[i]&&bg[q[i]]){fl[i]=1;stack[sp++]=i}};
-   for(let x0=0;x0<W;x0++){pu(x0);pu((H-1)*W+x0)}for(let y=0;y<H;y++){pu(y*W);pu(y*W+W-1)}
-   while(sp){const i=stack[--sp],x0=i%W;if(x0>0)pu(i-1);if(x0<W-1)pu(i+1);if(i>=W)pu(i-W);if(i<N-W)pu(i+W)}
-   const fc=new Int32Array(st.pcs.length);for(let i=0;i<N;i++)if(fl[i])fc[pix[i]]++;for(const p of st.pcs){p.fl=fc[p.id]>p.area*.5;if(p.fl||p.border>2*(W+H)*.08)p.fondo=true}
-   // quedarse sólo con el cuerpo principal de la figura
-   const bl=new Int32Array(N).fill(-1),ba=[];for(let i=0;i<N;i++){if(bl[i]>=0||st.pcs[pix[i]].fondo)continue;const id=ba.length;let a=0;sp=0;stack[sp++]=i;bl[i]=id;while(sp){const j=stack[--sp],x0=j%W;a++;for(const r of [x0>0?j-1:-1,x0<W-1?j+1:-1,j-W,j+W]){if(r<0||r>=N||bl[r]>=0||st.pcs[pix[r]].fondo)continue;bl[r]=id;stack[sp++]=r}}ba.push(a)}
-   const big=Math.max(0,...ba);for(let i=0;i<N;i++)if(bl[i]>=0&&ba[bl[i]]<big*.05)st.pcs[pix[i]].fondo=true}
+  // 6. fondo: lo que toca la orilla de la foto y lo que se le parece sin orilla fuerte de por medio
+  {const P=st.pcs,per=2*(W+H),fb=new Uint8Array(P.length);const bins=new Map();let nbp=0;const addb=i=>{const k=Math.round(L[i*3]/12)+','+Math.round(L[i*3+1]/12)+','+Math.round(L[i*3+2]/12);bins.set(k,(bins.get(k)||0)+1);nbp++};for(let x0=0;x0<W;x0++){addb(x0);addb(N-W+x0)}for(let y=0;y<H;y++){addb(y*W);addb(y*W+W-1)}
+   const bgc=[...bins].filter(([k,n])=>n>nbp*.05).map(([k])=>k.split(',').map(v=>v*12));
+   for(const p of P)if(p.border>0&&bgc.some(c=>Math.hypot(.7*(p.lab[0]-c[0]),p.lab[1]-c[1],p.lab[2]-c[2])<16))fb[p.id]=1;const seed=fb.slice();
+   const m=new Map();for(let y=0;y<H;y++)for(let x0=0;x0<W;x0++){const i=y*W+x0,a=pix[i];for(const j of [x0<W-1?i+1:-1,y<H-1?i+W:-1]){if(j<0)continue;const b=pix[j];if(a===b)continue;const k=a<b?a*P.length+b:b*P.length+a;const e=m.get(k);const g=(Q[i]+Q[j])/2;if(e){e[0]+=g;e[1]++}else m.set(k,[g,1])}}
+   const adj=P.map(()=>[]);for(const [k,[g,n]] of m){const a=Math.floor(k/P.length),b=k%P.length;adj[a].push([b,g/n]);adj[b].push([a,g/n])}
+   const cd=(a,b)=>Math.hypot((a.lab[0]-b.lab[0])*.7,a.lab[1]-b.lab[1],a.lab[2]-b.lab[2]);
+   const qu=P.filter(p=>fb[p.id]).map(p=>p.id);while(qu.length){const a=qu.pop();for(const [b,g] of adj[a])if(!fb[b]&&g<tB*.8&&cd(P[a],P[b])<tC*1.3){fb[b]=1;qu.push(b)}}
+   // contorno exterior: desde la orilla de la foto se avanza hasta topar con orillas fuertes (la silueta de la figura)
+   {const tHi=Math.max(36,tB*.5),blk=new Uint8Array(N),R=2;for(let i=0;i<N;i++)if(Q[i]>=tHi){const x0=i%W,y0=(i/W)|0;for(let dy=-R;dy<=R;dy++)for(let dx=-R;dx<=R;dx++){const xx=x0+dx,yy=y0+dy;if(xx>=0&&yy>=0&&xx<W&&yy<H&&dx*dx+dy*dy<=R*R+1)blk[yy*W+xx]=1}}
+    const rc=new Uint8Array(N);let sp2=0;const pu=i=>{if(!rc[i]&&!blk[i]){rc[i]=1;stack[sp2++]=i}};const pb=i=>{if(seed[pix[i]])pu(i)};for(let x0=0;x0<W;x0++){pb(x0);pb(N-W+x0)}for(let y=0;y<H;y++){pb(y*W);pb(y*W+W-1)}
+    while(sp2){const i=stack[--sp2],x0=i%W;if(x0>0)pu(i-1);if(x0<W-1)pu(i+1);if(i>=W)pu(i-W);if(i<N-W)pu(i+W)}
+    const cnt=new Int32Array(P.length);for(let i=0;i<N;i++)if(rc[i])cnt[pix[i]]++;st._dbg={pre:fb.slice(),cnt};for(const p of P)if(cnt[p.id]>p.area*.45)fb[p.id]=1}
+   for(const p of P){p.fl=!!fb[p.id];if(p.fl)p.fondo=true}
+   const bl=new Int32Array(N).fill(-1),ba=[];let sp=0;for(let i=0;i<N;i++){if(bl[i]>=0||P[pix[i]].fondo)continue;const id=ba.length;let a=0;sp=0;stack[sp++]=i;bl[i]=id;while(sp){const j=stack[--sp],x0=j%W;a++;for(const r of [x0>0?j-1:-1,x0<W-1?j+1:-1,j-W,j+W]){if(r<0||r>=N||bl[r]>=0||P[pix[r]].fondo)continue;bl[r]=id;stack[sp++]=r}}ba.push(a)}
+   const big=Math.max(0,...ba);for(let i=0;i<N;i++)if(bl[i]>=0&&ba[bl[i]]<big*.04)P[pix[i]].fondo=true;
+   // 7. líneas de bordado (pestañas, boca): regiones muy delgadas → se dibujan como guía, no como pieza
+   const perim=new Int32Array(P.length);for(let i=0;i<N;i++){const x0=i%W,a=pix[i];if(x0===0||x0===W-1||i<W||i>=N-W||pix[i-1]!==a||pix[i+1]!==a||pix[i-W]!==a||pix[i+W]!==a)perim[a]++}
+   for(const p of P)if(!p.fondo&&p.area<N*.03&&p.area/Math.max(1,perim[p.id])<1.25&&p.area>4)p.linea=true}
   renumber();geometry();const sg=suggest();refresh();busy('');
-  const n=st.pcs.filter(p=>!p.dead&&!p.fondo).length;toast(n+' piezas encontradas'+(sg?` · ${sg} con nombre recordado`:''));
+  return sg;
 }
 function stats(auto){
   const {W,H,lab:pix,rgba}=st,N=W*H;
@@ -390,7 +443,7 @@ $('#tFondo').addEventListener('click',()=>{const p=st.pcs[st.sel];if(!p)return;s
 for(const [s,v] of [['#sK','#sKv'],['#sD','#sDv']])$(s).addEventListener('input',()=>{$(v).textContent=$(s).value});
 $('#reSeg').addEventListener('click',segment);
 
-const qtyTxt=q=>q==1?'1 pza':q+' pzas';
+const NUMW=['','una pieza','dos piezas','tres piezas','cuatro piezas','cinco piezas','seis piezas','siete piezas','ocho piezas','nueve piezas','diez piezas'];const qtyTxt=q=>NUMW[q]||q+' piezas';
 const label=p=>[p.name||('Pieza '+p.num),qtyTxt(p.qty),(p.color||'').toLowerCase(),p.nota].filter(Boolean).join(' ');
 function list(){
   const v=st.pcs.filter(p=>!p.dead&&!p.fondo).sort((a,b)=>a.num-b.num);
@@ -471,8 +524,8 @@ function memUI(){const el=$('#memV');if(!el)return;const h=biblio.filter(m=>m.ai
   el.innerHTML=h.length?h.slice(-12).map(m=>`<div class="bar"><span>#${esc(m.num)}</span><i style="width:${pct(m)}%"></i><b>${pct(m)}%</b></div>`).join(''):'<p class="muted">Aquí verás cómo va acertando la IA molde tras molde.</p>'}
 
 /* ---------- Nombrar piezas ---------- */
-$('#aiGo').addEventListener('click',async()=>{
-  const v=st.pcs.filter(p=>!p.dead&&!p.fondo).sort((a,b)=>a.num-b.num);const tot=v.reduce((s,p)=>s+p.area,0);
+async function nombrar(){
+  const v=st.pcs.filter(p=>!p.dead&&!p.fondo&&!p.linea).sort((a,b)=>a.num-b.num);const tot=v.reduce((s,p)=>s+p.area,0);
   const lista=v.map(p=>`${p.num}: ${p.color}, ${(100*p.area/tot).toFixed(1)}%, x${Math.round(100*p.lx/st.W)} y${Math.round(100*p.ly/st.H)}${p.name?`, ya se llama "${p.name}"`:''}`).join('\n');
   const colores=[...new Set(pal().map(p=>p.n))].join(', '),ej=examples(),fx=fixes.slice(-20).map(f=>`"${f.de}" -> "${f.a}"`).join('; ');
   const prompt=`Trabajas para "Moldes y Diseños Gaby's" (moldes para figuras de fieltro). Imagen 1: foto de la figura terminada${$('#mNom').value?` ("${$('#mNom').value}")`:''}. Imagen 2: la misma figura con cada pieza detectada y numerada.
@@ -484,21 +537,25 @@ Para cada número di qué pieza real es. Estilo Gaby's: "Cabeza dos piezas negro
 - color: SIEMPRE uno de: ${colores}.
 - nota: "rellenar", "cada uno rellenar", "bordar" o "".
 - unir: pares [queda, se_une] de números que son la misma pieza partida por sombra, brillo o costura.
-- faltan: partes de la foto que no tienen número (descríbelas), o [].
-${ej?`Moldes anteriores de Gaby's (imita su manera de nombrar):\n${ej}\n`:''}${fx?`Correcciones que hizo Gaby antes (aprende de ellas): ${fx}\n`:''}Responde SOLO JSON: {"piezas":[{"n":1,"nombre":"Cabeza","cantidad":2,"color":"Negro","nota":"rellenar"}],"unir":[[3,7]],"faltan":[],"material":"Lista de material:\\n...","instrucciones":"1. ..."}`;
+- fondo: números que NO son parte de la figura de fieltro (pared, cortina, puerta, mesa, sombras, letras, logos o marcas de agua encima de la foto).
+- faltan: partes de la figura en la foto que no tienen número (descríbelas), o [].
+${ej?`Moldes anteriores de Gaby's (imita su manera de nombrar):\n${ej}\n`:''}${fx?`Correcciones que hizo Gaby antes (aprende de ellas): ${fx}\n`:''}Responde SOLO JSON: {"piezas":[{"n":1,"nombre":"Cabeza","cantidad":2,"color":"Negro","nota":"rellenar"}],"unir":[[3,7]],"fondo":[12],"faltan":[],"material":"Lista de material:\\n...","instrucciones":"1. ..."}`;
   $('#aiGo').disabled=true;$('#aiStop').hidden=false;$('#aiOut').textContent='Mirando la figura… (puede tardar un minuto)';aiCtl=new AbortController();
   try{const res=await aiJSON(prompt,[await photoBlob(),await overlayBlob()],aiCtl.signal,n=>{$('#aiOut').textContent='Escribiendo… '+n+' letras'});
     snap();const byNum=new Map(v.map(p=>[p.num,p]));let k=0;
     for(const r of (res&&res.piezas)||[]){const p=byNum.get(+r.n);if(!p)continue;p.name=fixText(String(r.nombre||'').slice(0,60));p.qty=Math.max(1,Math.min(20,Math.round(+r.cantidad)||1));if(r.color&&pal().some(x=>x.n===String(r.color))&&!p.manualColor)p.color=String(r.color);p.nota=String(r.nota||'').slice(0,60);p.sug=false;p.aiName=p.name;p.aiQty=p.qty;p.aiColor=p.color;k++}
     let u=0;for(const pr of (res&&res.unir)||[]){const a=byNum.get(+pr[0]),b=byNum.get(+pr[1]);if(a&&b&&!a.dead&&!b.dead&&a!==b){const pix=st.lab;for(let i=0;i<pix.length;i++)if(pix[i]===b.id)pix[i]=a.id;b.dead=true;u++}}
-    if(u)stats(false);
+    let fo=0;for(const n of (res&&res.fondo)||[]){const p=byNum.get(+n);if(p&&!p.dead){p.fondo=true;fo++}}
+    if(u||fo)stats(false);
     if(res&&res.material){$('#oMat').value=String(res.material);st.matEdit=true}
     if(res&&res.instrucciones){$('#oIns').value=String(res.instrucciones);st.insEdit=true}
     st.faltan=((res&&res.faltan)||[]).map(String).slice(0,10);
     renumber();refresh();$('#aiOut').textContent=`Listo: ${k} piezas nombradas${u?`, ${u} unidas`:''}.`+(st.faltan.length?` Ojo, la IA cree que faltan: ${st.faltan.join('; ')}.`:'')+' Revisa y corrige lo que haga falta; cada corrección le enseña para la próxima.';
-  }catch(e){$('#aiOut').textContent=aiErr(e);if(e&&(e.code==='not_granted'||e.code==='sampling_disabled')){sample=null;aiUI()}}
+    return true;
+  }catch(e){$('#aiOut').textContent=aiErr(e);if(e&&(e.code==='not_granted'||e.code==='sampling_disabled')){sample=null;aiUI()}st.aiErr=aiErr(e);return false}
   finally{$('#aiGo').disabled=false;$('#aiStop').hidden=true}
-});
+}
+$('#aiGo').addEventListener('click',nombrar);
 $('#aiStop').addEventListener('click',()=>aiCtl&&aiCtl.abort());
 
 /* ---------- Ortografía de la casa ---------- */
@@ -523,21 +580,22 @@ function dtMax(F,w,h){const D=new Float32Array(w*h);for(let i=0;i<w*h;i++){const
 function shapeOf(p){const {W,lab:pix}=st,bw=p.x1-p.x0+1,bh=p.y1-p.y0+1,F=new Uint8Array(bw*bh);for(let y=0;y<bh;y++)for(let x=0;x<bw;x++)F[y*bw+x]=pix[(y+p.y0)*W+x+p.x0]===p.id?1:0;return{x0:p.x0,y0:p.y0,bw,bh,F:holes(F,bw,bh)}}
 function figShape(){const {W}=st,[x0,y0,x1,y1]=st.fb,bw=x1-x0,bh=y1-y0,F=new Uint8Array(bw*bh);for(let y=0;y<bh;y++)for(let x=0;x<bw;x++)F[y*bw+x]=st.E[(y+y0)*W+x+x0]>=0?1:0;return{x0,y0,bw,bh,F:holes(F,bw,bh)}}
 // celdas de 2.5 mm para acomodar (con 1 celda de separación)
-function cellsOf(S,s,rot){const cw0=Math.ceil(S.bw*s/RES),ch0=Math.ceil(S.bh*s/RES),g=new Uint8Array(cw0*ch0);
+function cellsOf(S,s,rot,txt){let cw0=Math.ceil(S.bw*s/RES),ch0=Math.ceil(S.bh*s/RES),g=new Uint8Array(cw0*ch0);
   for(let y=0;y<S.bh;y++)for(let x=0;x<S.bw;x++){if(!S.F[y*S.bw+x])continue;const a=Math.floor(x*s/RES),b=Math.min(cw0-1,Math.floor(((x+1)*s-1e-6)/RES)),c=Math.floor(y*s/RES),d=Math.min(ch0-1,Math.floor(((y+1)*s-1e-6)/RES));for(let j=c;j<=d;j++)for(let i=a;i<=b;i++)g[j*cw0+i]=1}
+  let sxo=0;if(txt){const cwT=Math.max(cw0,Math.ceil(txt.w/RES)),chT=ch0+Math.ceil(txt.h/RES),g2=new Uint8Array(cwT*chT);sxo=Math.floor((cwT-cw0)/2);for(let j=0;j<ch0;j++)for(let i=0;i<cw0;i++)g2[j*cwT+i+sxo]=g[j*cw0+i];for(let j=ch0;j<chT;j++)for(let i=0;i<cwT;i++)g2[j*cwT+i]=1;g=g2;cw0=cwT;ch0=chT}
   let cw=cw0+2,ch=ch0+2,G=new Uint8Array(cw*ch),K=new Uint8Array(cw*ch);for(let j=0;j<ch0;j++)for(let i=0;i<cw0;i++)if(g[j*cw0+i]){K[(j+1)*cw+i+1]=1;for(let dj=0;dj<3;dj++)for(let di=0;di<3;di++)G[(j+dj)*cw+i+di]=1}
   if(rot){const rt=A=>{const R=new Uint8Array(cw*ch);for(let j=0;j<ch;j++)for(let i=0;i<cw;i++)R[i*ch+(ch-1-j)]=A[j*cw+i];return R};G=rt(G);K=rt(K);[cw,ch]=[ch,cw]}
   const kx=[],ky=[];for(let j=0;j<ch;j++)for(let i=0;i<cw;i++)if(K[j*cw+i]){kx.push(i);ky.push(j)}
   const xs=[],ys=[],ax=[],ay=[];for(let j=0;j<ch;j++)for(let i=0;i<cw;i++){if(!G[j*cw+i])continue;ax.push(i);ay.push(j);const edge=i===0||j===0||i===cw-1||j===ch-1||!G[j*cw+i-1]||!G[j*cw+i+1]||!G[(j-1)*cw+i]||!G[(j+1)*cw+i];if(edge||(i%2===0&&j%2===0)){xs.push(i);ys.push(j)}}
-  return{cw,ch,xs,ys,ax,ay,kx,ky}}
+  return{cw,ch,xs,ys,ax,ay,kx,ky,sxo}}
 class Pk{constructor(w){this.w=w;this.rows=[];this.core=[];this.cnt=[];this.top=0;this.H=0;this.overlap=0}
   fits(c,x,y){for(let k=0;k<c.xs.length;k++){const r=this.rows[y+c.ys[k]];if(r&&r[x+c.xs[k]])return false}return true}
   find(c){if(c.cw>this.w)return null;for(let y=this.top;y<this.top+20000;y++)for(let x=0;x<=this.w-c.cw;x++)if(this.fits(c,x,y))return[x,y];return null}
   mark(c,x,y){for(let k=0;k<c.kx.length;k++){const j=y+c.ky[k],r=this.core[j]||(this.core[j]=new Uint8Array(this.w));if(r[x+c.kx[k]])this.overlap++;r[x+c.kx[k]]=1}for(let k=0;k<c.ax.length;k++){const j=y+c.ay[k];const r=this.rows[j]||(this.rows[j]=new Uint8Array(this.w));if(!r[x+c.ax[k]]){r[x+c.ax[k]]=1;this.cnt[j]=(this.cnt[j]||0)+1}}this.H=Math.max(this.H,y+c.ch);while((this.cnt[this.top]||0)>=this.w)this.top++}}
-function pieceLabel(p,r,k){const txt=label(p);let size=Math.min(9,Math.max(2.6,r*.3))*k;const lines=wrap(txt,size,Math.max(r*1.9,24));
-  if(r<5||lines.length*size*1.2>r*2.6)return{num:true,size:Math.min(4,Math.max(2.4,r*.8)),lines:[String(p.num)]};return{size,lines}}
-function labelItems(p,x,y,r,k,it,legend){if(TR)TR.labeled.add(p.id);const L=pieceLabel(p,r,k);if(L.num){legend.push(p);it.push({t:'circ',x,y,r:L.size*.75},{t:'text',x,y:y+L.size*.35,s:L.size,txt:L.lines[0],a:'middle',b:1})}
-  else L.lines.forEach((l,j)=>it.push({t:'text',x,y:y+(j-(L.lines.length-1)/2)*L.size*1.15+L.size*.35,s:L.size,txt:l,a:'middle',o:.85}))}
+function pieceLabel(p,r,k){const txt=label(p);const size=Math.min(9,Math.max(2.3,r*.3))*k;const lines=wrap(txt,size,Math.max(r*1.9,22));
+  if(r<4||lines.length*size*1.15>r*2.6)return{out:true};return{size,lines}}
+function labelItems(p,x,y,r,k,it){const L=pieceLabel(p,r,k);if(L.out)return false;if(TR)TR.labeled.add(p.id);
+  L.lines.forEach((l,j)=>it.push({t:'text',x,y:y+(j-(L.lines.length-1)/2)*L.size*1.15+L.size*.35,s:L.size,txt:l,a:'middle',o:.85}));return true}
 function drawShape(S,s,ox,oy,rot,lw,it){const {W}=st,E=st.E,Hm=S.bh*s,T=(x,y)=>{const u=x*s,v=y*s;return rot?[ox+Hm-v,oy+u]:[ox+u,oy+v]};
   const inner=chains(S.bw,S.bh,(x,y)=>S.F[y*S.bw+x]?E[(y+S.y0)*W+x+S.x0]:-1),outer=chains(S.bw,S.bh,(x,y)=>S.F[y*S.bw+x]?1:-1);
   for(const c of inner)it.push({t:'poly',pts:c.pts.map(q=>T(q[0],q[1])),closed:c.closed,w:lw*.6});
@@ -549,31 +607,32 @@ function layoutStrip(){
   let modo=$('#oAco').value,aviso='';const cabe=FW<=aw-2*RES;
   if(modo==='auto')modo=cabe?'armada':'piezas';if(modo==='armada'&&!cabe){modo='piezas';aviso='La figura armada mide '+(FW/10).toFixed(1)+' cm de ancho y no cabe en 60 cm: se acomodaron las piezas sueltas.'}
   const pk=new Pk(cwid),placed=[],warn=[];TR={drawn:new Set(),labeled:new Set(),sizeErr:0};
-  const vis=st.pcs.filter(p=>!p.dead&&!p.fondo);
+  const vis=st.pcs.filter(p=>!p.dead&&!p.fondo&&!p.linea);
   let list=[];
-  if(modo==='armada'){const S=figShape(),c=cellsOf(S,s,false);pk.mark(c,0,0);placed.push({fig:true,S,x:0,y:0,rot:false});list=vis.filter(p=>p.aparte)}else list=vis;
-  const shapes=list.map(p=>({p,S:shapeOf(p)}));shapes.sort((a,b)=>b.S.bw*b.S.bh-a.S.bw*a.S.bh);
-  for(const {p,S} of shapes){const c0=cellsOf(S,s,false),c1=cellsOf(S,s,true);const a=pk.find(c0),b=pk.find(c1);let ch=null,pos=null,rot=false;
+  // en la figura armada, las piezas donde no cabe su texto salen también aparte, con su texto debajo
+  if(modo==='armada'){const S=figShape(),c=cellsOf(S,s,false);pk.mark(c,0,0);placed.push({fig:true,S,x:0,y:0,rot:false});list=vis.filter(p=>p.aparte||p.lr<0||pieceLabel(p,p.lr*s,k).out)}else list=vis;
+  const shapes=list.map(p=>{const S=shapeOf(p),d=dtMax(S.F,S.bw,S.bh),inside=!pieceLabel(p,d.r*s,k).out;let txt=null;
+    if(!inside){const ts=3.4*k,ln=wrap(label(p),ts,Math.max(S.bw*s,42));txt={ts,ln,w:Math.max(S.bw*s,Math.max(...ln.map(l=>l.length))*ts*.56+2),h:ln.length*ts*1.2+2}}return{p,S,d,txt}});
+  shapes.sort((a,b)=>b.S.bw*b.S.bh-a.S.bw*a.S.bh);
+  for(const sh of shapes){const {p,S,txt}=sh;const c0=cellsOf(S,s,false,txt),c1=txt?null:cellsOf(S,s,true);const a=pk.find(c0),b=c1?pk.find(c1):null;let ch=null,pos=null,rot=false;
     if(a&&(!b||a[1]+c0.ch<=b[1]+c1.ch)){ch=c0;pos=a}else if(b){ch=c1;pos=b;rot=true}
-    if(!ch){warn.push(p);ch=c0;pos=[0,pk.H];}pk.mark(ch,pos[0],pos[1]);placed.push({p,S,x:pos[0],y:pos[1],rot})}
+    if(!ch){warn.push(p);ch=c0;pos=[0,pk.H];}pk.mark(ch,pos[0],pos[1]);placed.push({...sh,x:pos[0],y:pos[1],rot,sxo:ch.sxo||0})}
   // dibujo de piezas (origen y=0, luego se recorre)
-  const body=[],legend=[];
-  for(const pl of placed){const ox=MG+(pl.x+1)*RES,oy=(pl.y+1)*RES;
+  const body=[];
+  for(const pl of placed){const ox=MG+(pl.x+1+(pl.sxo||0))*RES,oy=(pl.y+1)*RES;
     if(pl.fig){for(const p of vis)TR.drawn.add(p.id);for(const c of st.chains)body.push({t:'poly',pts:c.pts.map(([x,y])=>[(x-fx)*s+ox,(y-fy)*s+oy]),closed:c.closed,w:lw});
-      for(const p of vis){if(p.lr<0)continue;labelItems(p,(p.lx-fx)*s+ox,(p.ly-fy)*s+oy,p.lr*s,k,body,legend)}continue}
+      for(const p of vis){if(p.lr<0)continue;labelItems(p,(p.lx-fx)*s+ox,(p.ly-fy)*s+oy,p.lr*s,k,body)}continue}
     const n0=body.length,T=drawShape(pl.S,s,ox,oy,pl.rot,lw,body);if(body.length>n0)TR.drawn.add(pl.p.id);
-    {let a=1e9,b=-1e9,c=1e9,d=-1e9;for(let q=n0;q<body.length;q++)for(const [x,y] of body[q].pts){a=Math.min(a,x);b=Math.max(b,x);c=Math.min(c,y);d=Math.max(d,y)}const ew=(pl.rot?pl.S.bh:pl.S.bw)*s,eh=(pl.rot?pl.S.bw:pl.S.bh)*s;TR.sizeErr=Math.max(TR.sizeErr,Math.abs(b-a-ew),Math.abs(d-c-eh))}const d=dtMax(pl.S.F,pl.S.bw,pl.S.bh);const [x,y]=T(d.x,d.y);labelItems(pl.p,x,y,d.r*s,k,body,legend)}
+    {let a=1e9,b=-1e9,c=1e9,d=-1e9;for(let q=n0;q<body.length;q++)for(const [x,y] of body[q].pts){a=Math.min(a,x);b=Math.max(b,x);c=Math.min(c,y);d=Math.max(d,y)}const ew=(pl.rot?pl.S.bh:pl.S.bw)*s,eh=(pl.rot?pl.S.bw:pl.S.bh)*s;TR.sizeErr=Math.max(TR.sizeErr,Math.abs(b-a-ew),Math.abs(d-c-eh))}const d=pl.d;if(pl.txt){TR.labeled.add(pl.p.id);const cx=ox+pl.S.bw*s/2,y0=oy+pl.S.bh*s+pl.txt.ts*1.1;pl.txt.ln.forEach((l,j)=>body.push({t:'text',x:cx,y:y0+j*pl.txt.ts*1.2,s:pl.txt.ts,txt:l,a:'middle'}))}else{const [x,y]=T(d.x,d.y);labelItems(pl.p,x,y,d.r*s,k,body)}}
   // encabezado
   const head=[],colW=(aw-16)/3;let y=MG+11;
   head.push({t:'text',x:MG,y,s:11,txt:nm,a:'start',b:1},{t:'text',x:PLOT/2,y,s:11,txt:set.marca,a:'middle',b:1},{t:'text',x:PLOT-MG,y,s:11,txt:nm,a:'end',b:1});y+=12;
   head.push({t:'text',x:MG,y,s:8,txt:(nm?nm+' ':'')+(nom||'Molde nuevo'),a:'start',b:1});y+=7;
   head.push({t:'text',x:MG,y,s:4.4,txt:`Medida de la figura: ${(FH/10).toFixed(1)} cm de alto x ${(FW/10).toFixed(1)} cm de ancho · ${vis.length} piezas · ${set.dis}`,a:'start'});y+=9;
   const col=(txt,x0)=>{let yy=y;for(const l of wrap(txt,4.4*k,colW)){head.push({t:'text',x:x0,y:yy,s:4.4*k,txt:l,a:'start'});yy+=5.4*k}return yy};
-  const legTxt=legend.length?'Piezas chicas (número en el molde):\n'+[...new Set(legend)].sort((a,b)=>a.num-b.num).map(p=>`${p.num}. ${label(p)}`).join('\n'):'';
   const y1=col($('#oMat').value,MG),y2=col('Instrucciones:\n'+$('#oIns').value,MG+colW+8),y3=col(set.der,MG+2*(colW+8));
   const sq=50,sx=PLOT-MG-sq,sy=Math.max(y3+4,MG+16);head.push({t:'poly',pts:[[sx,sy],[sx+sq,sy],[sx+sq,sy+sq],[sx,sy+sq]],closed:true,w:.35},{t:'text',x:sx+sq/2,y:sy+sq/2-2,s:4,txt:'Cuadro de prueba',a:'middle',b:1},{t:'text',x:sx+sq/2,y:sy+sq/2+4,s:3.6,txt:'debe medir 5 x 5 cm',a:'middle'});
   let top=Math.max(y1,y2,sy+sq)+4;
-  if(legTxt){const L=legTxt.split('\n'),ls=3.8*k,lh=4.8*k,nc=4,per=Math.ceil((L.length-1)/nc);head.push({t:'text',x:MG,y:top,s:ls,txt:L[0],a:'start',b:1});L.slice(1).forEach((l,i)=>head.push({t:'text',x:MG+Math.floor(i/per)*(aw/nc),y:top+lh*(1+i%per),s:ls,txt:l.slice(0,60),a:'start'}));top+=lh*(per+1)+4}
   const nestH=pk.H*RES,foot=26,H=Math.ceil(top+nestH+foot);
   const items=[];
   // marcas de agua repetidas a lo largo de la tira
@@ -641,7 +700,7 @@ const EXPORTS={
 
 /* ---------- Revisión antes de entregar: varios filtros ---------- */
 function checks(){
-  const C=[],add=(ok,t,d,fix)=>C.push({ok,t,d,fix}),v=st.pcs.filter(p=>!p.dead&&!p.fondo).sort((a,b)=>a.num-b.num),S=STRIP,s=mmPerPx();
+  const C=[],add=(ok,t,d,fix)=>C.push({ok,t,d,fix}),v=st.pcs.filter(p=>!p.dead&&!p.fondo&&!p.linea).sort((a,b)=>a.num-b.num),S=STRIP,s=mmPerPx();
   // 1. todas las piezas están en el molde
   const faltaDib=v.filter(p=>!S.drawn.has(p.id)),faltaEt=v.filter(p=>!S.labeled.has(p.id));
   add(faltaDib.length||faltaEt.length?'err':'ok','Todas las piezas están en el molde',faltaDib.length||faltaEt.length?`Faltan en el dibujo: ${faltaDib.map(p=>p.num).join(', ')||'ninguna'} · sin etiqueta: ${faltaEt.map(p=>p.num).join(', ')||'ninguna'}`:`${v.length} de ${v.length} piezas dibujadas y con su nombre o número.`);
@@ -667,24 +726,26 @@ function checks(){
   const chicas=v.filter(p=>Math.sqrt(p.area)*s<4);if(chicas.length)add('warn','Piezas muy chiquitas',`Miden menos de 4 mm: ${chicas.map(p=>p.num).join(', ')}. Pueden ser brillos o manchas; únelas si no son piezas reales.`);
   return C}
 let revKind=null;
-function showRev(C,extra){const ic={ok:'✓',warn:'!',err:'✕'};const errs=C.filter(c=>c.ok==='err').length,warns=C.filter(c=>c.ok==='warn').length;
-  $('#revL').innerHTML=C.map((c,i)=>`<li class="${c.ok}"><span class="ic">${ic[c.ok]}</span><div><b>${esc(c.t)}</b><div class="muted">${esc(c.d)}</div>${c.fix?`<button data-fix="${c.fix}">Corregir</button>`:''}</div></li>`).join('')+(extra||'');
-  $('#revT').textContent=errs?`Hay ${errs} problema(s) que arreglar`:warns?`Todo bien, con ${warns} aviso(s)`:'Todo perfecto';
-  $('#revGo').textContent=errs?'Descargar de todos modos':'Descargar';$('#revGo').className=errs?'':'pri';$('#rev').hidden=false}
-async function runExport(kind){try{await runExport0(kind)}finally{$('#revGo').disabled=false}}
-async function runExport0(kind){if(!st.pcs.length)return toast('Primero sube una foto');buildMolde();revKind=kind;const C=checks();showRev(C);
-  if(!provider()){const li=document.createElement('li');li.className='err';li.innerHTML='<span class="ic">✕</span><div><b>Revisión con IA</b><div class="muted">No hay IA configurada, así que nadie comparó la foto con el molde. Configúrala en Ajustes.</div></div>';$('#revL').append(li);revUpd()}
-  else{$('#revGo').disabled=true;const li=document.createElement('li');li.className='warn';li.innerHTML='<span class="ic">…</span><div><b>Revisión con IA</b><div class="muted">Comparando la foto con el molde…</div></div>';$('#revL').append(li);
-    try{const v=st.pcs.filter(p=>!p.dead&&!p.fondo).sort((a,b)=>a.num-b.num);
-      const r=await aiJSON(`Eres revisora de calidad de Moldes y Diseños Gaby's. Un molde de fieltro está MAL si le falta aunque sea una pieza de la figura. Imagen 1: foto de la figura terminada. Imagen 2: la misma figura con el contorno de cada pieza del molde en rosa y su número. Etiquetas del molde (${v.length} piezas):\n${v.map(p=>`${p.num}. ${label(p)}`).join('\n')}\nRevisa con cuidado, parte por parte (cabeza, cara, ojos, brillos, boca, mejillas, cuerpo, brazos, patas, accesorios, adornos): ¿hay alguna parte de fieltro en la foto que NO tenga su propio contorno y número en la imagen 2? ¿Algún nombre, cantidad o color que no corresponda, o con mala ortografía? Responde SOLO JSON {"faltan":["descripción corta de cada parte sin pieza"],"errores":[{"n":3,"problema":"..."}]}. Si todo está bien, listas vacías.`,[await photoBlob(),await overlayBlob()]);
-      const f=(r.faltan||[]).map(String),e=(r.errores||[]).filter(x=>x&&x.problema);
-      li.className=f.length?'err':e.length?'warn':'ok';li.innerHTML=`<span class="ic">${f.length?'✕':e.length?'!':'✓'}</span><div><b>Revisión con IA</b><div class="muted"></div></div>`;
-      li.querySelector('.muted').textContent=f.length||e.length?[f.length?'Le faltan al molde: '+f.join('; ')+'. Vuelve al paso 2: sube «Colores» o «Detalle» y detecta otra vez.':'',...e.map(x=>`Pieza ${x.n}: ${x.problema}`)].filter(Boolean).join(' · '):'La IA comparó la foto con el molde y no encontró piezas faltantes ni errores.';revUpd();
-    }catch(err){li.className='err';li.innerHTML='<span class="ic">✕</span><div><b>Revisión con IA</b><div class="muted"></div></div>';li.querySelector('.muted').textContent='No se pudo hacer la revisión: '+aiErr(err);revUpd()}}}
-function revUpd(){const errs=$('#revL').querySelectorAll('li.err').length,w=$('#revL').querySelectorAll('li.warn').length;$('#revT').textContent=errs?`Hay ${errs} problema(s) que arreglar`:w?`Todo bien, con ${w} aviso(s)`:'Todo perfecto';$('#revGo').textContent=errs?'Descargar de todos modos':'Descargar';$('#revGo').className=errs?'':'pri'}
-$('#revL').addEventListener('click',e=>{const b=e.target.closest('[data-fix]');if(!b)return;if(b.dataset.fix==='ort'){for(const p of st.pcs){if(p.name)p.name=fixText(p.name);if(p.nota)p.nota=fixText(p.nota)}list()}if(b.dataset.fix==='mat'){st.matEdit=false}runExport(revKind)});
+const sig=()=>st.pcs.filter(p=>!p.dead&&!p.fondo&&!p.linea).map(p=>p.id+':'+p.name+':'+p.qty+':'+p.color).join('|');
+async function aiReview(){
+  if(!provider())return{ok:'err',t:'Revisión con IA',d:'No hay IA configurada, así que nadie comparó la foto con el molde. Configúrala en Ajustes.',faltan:[]};
+  const v=st.pcs.filter(p=>!p.dead&&!p.fondo&&!p.linea).sort((a,b)=>a.num-b.num);
+  try{const r=await aiJSON(`Eres revisora de calidad de Moldes y Diseños Gaby's. Un molde de fieltro está MAL si le falta aunque sea una pieza de la figura. Imagen 1: foto de la figura terminada. Imagen 2: la misma figura con el contorno de cada pieza del molde en rosa y su número. Etiquetas del molde (${v.length} piezas):\n${v.map(p=>`${p.num}. ${label(p)}`).join('\n')}\nRevisa con cuidado, parte por parte (cabeza, cara, ojos, iris, pupilas, brillos, boca, lengua, mejillas, cuerpo, panza, brazos, patas, accesorios, moños, adornos): ¿hay alguna parte de fieltro en la foto que NO tenga su propio contorno en la imagen 2? ¿Algún nombre, cantidad o color que no corresponda, o con mala ortografía? Responde SOLO JSON {"faltan":["descripción corta de cada parte sin pieza"],"errores":[{"n":3,"problema":"..."}]}. Si todo está bien, listas vacías.`,[await photoBlob(),await overlayBlob()]);
+    const f=(r.faltan||[]).map(String).filter(Boolean),e=(r.errores||[]).filter(x=>x&&x.problema);
+    return{ok:f.length?'err':e.length?'warn':'ok',t:'Revisión con IA',d:f.length||e.length?[f.length?'Le faltan al molde: '+f.join('; ')+'.':'',...e.map(x=>{const p=v.find(q=>q.num===+x.n);return`${p?p.name||'Pieza':'Pieza'}: ${x.problema}`})].filter(Boolean).join(' · '):'Comparó la foto con el molde: no falta ninguna pieza y los textos están bien.',faltan:f}}
+  catch(err){return{ok:'err',t:'Revisión con IA',d:'No se pudo hacer la revisión: '+aiErr(err),faltan:[]}}}
+async function fullReview(force){const C=checks();if(force||!st.rev||st.rev.sig!==sig()){st.rev={ai:await aiReview(),sig:sig()}}C.push(st.rev.ai);st.revC=C;renderRev(C);return C}
+function revHTML(C){const ic={ok:'✓',warn:'!',err:'✕'};return C.map(c=>`<li class="${c.ok}"><span class="ic">${ic[c.ok]}</span><div><b>${esc(c.t)}</b><div class="muted">${esc(c.d)}</div>${c.fix?`<button data-fix="${c.fix}">Corregir</button>`:''}</div></li>`).join('')}
+function renderRev(C){const errs=C.filter(c=>c.ok==='err').length,w=C.filter(c=>c.ok==='warn').length,t=errs?`Hay ${errs} problema(s) que revisar`:w?`Molde listo, con ${w} aviso(s)`:'Molde listo y revisado';
+  $('#revL').innerHTML=revHTML(C);$('#revT').textContent=t;$('#revGo').textContent=errs?'Descargar de todos modos':'Descargar';$('#revGo').className=errs?'':'pri';
+  $('#rbT').textContent=t;$('#rbT').className=errs?'bad':'good';$('#rbL').innerHTML=revHTML(C)}
+async function runExport(kind){if(!st.pcs.length)return toast('Primero crea un molde');revKind=kind;buildMolde();
+  if(st.rev&&st.rev.sig===sig()){const C=checks();C.push(st.rev.ai);renderRev(C);if(!C.some(c=>c.ok==='err'))return doExport()}
+  busy('Revisando el molde…');try{await fullReview()}finally{busy('')}$('#rev').hidden=false}
+async function doExport(){$('#rev').hidden=true;busy('Preparando el archivo…');await tick();try{const ok=await EXPORTS[revKind]();if(ok!==false){rememberModel();toast('Listo. Lo aprendí para el próximo molde.')}}catch(e){console.error(e);toast('Algo falló al crear el archivo')}finally{busy('')}}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-fix]');if(!b)return;if(b.dataset.fix==='ort'){for(const p of st.pcs){if(p.name)p.name=fixText(p.name);if(p.nota)p.nota=fixText(p.nota)}list()}if(b.dataset.fix==='mat'){st.matEdit=false}buildMolde();const C=checks();if(st.rev)C.push(st.rev.ai);renderRev(C)});
 $('#revX').addEventListener('click',()=>{$('#rev').hidden=true});
-$('#revGo').addEventListener('click',async()=>{$('#rev').hidden=true;busy('Preparando el archivo…');await tick();try{const ok=await EXPORTS[revKind]();if(ok!==false){rememberModel();toast('Listo. Lo aprendí para el próximo molde.')}}catch(e){console.error(e);toast('Algo falló al crear el archivo')}finally{busy('')}});
+$('#revGo').addEventListener('click',doExport);
 $('#dPdf').addEventListener('click',()=>runExport('pdf'));$('#dPdfL').addEventListener('click',()=>runExport('carta'));$('#dSvg').addEventListener('click',()=>runExport('svg'));$('#dPng').addEventListener('click',()=>runExport('png'));
 
 /* ---------- Ajustes ---------- */
@@ -702,7 +763,7 @@ memUI();aiUI();
 if(biblio.length>=2){const med=a=>a.slice().sort((x,y)=>x-y)[a.length>>1];$('#sK').value=med(biblio.map(m=>m.K||10));$('#sD').value=med(biblio.map(m=>m.D||5));$('#sKv').textContent=$('#sK').value;$('#sDv').textContent=$('#sD').value}
 $('#cbImp').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;try{const j=JSON.parse(await f.text());if(Array.isArray(j.learned))learned=j.learned.filter(s=>s&&typeof s.n==='string'&&Array.isArray(s.lab));if(Array.isArray(j.biblio)){biblio=j.biblio;LS.set('biblio',biblio)}if(Array.isArray(j.fixes)){fixes=j.fixes;LS.set('fixes',fixes)}memUI();if(Array.isArray(j.extra))extra=j.extra.filter(x=>Array.isArray(x)&&typeof x[0]==='string'&&/^#[0-9a-f]{6}$/i.test(x[1]));if(j.set)for(const k in DEF)if(typeof j.set[k]==='string')set[k]=j.set[k];LS.set('cerebro',learned);LS.set('extra',extra);saveSet();palUI();logoUI();toast('Cerebro cargado')}catch(err){toast('Ese archivo no es un respaldo válido')}});
 $('#cbReset').addEventListener('click',()=>{if(!$('#cbReset').dataset.ok){$('#cbReset').dataset.ok=1;$('#cbReset').textContent='Toca otra vez para confirmar';setTimeout(()=>{delete $('#cbReset').dataset.ok;$('#cbReset').textContent='Olvidar lo aprendido'},3000);return}learned=[];LS.set('cerebro',learned);palUI();toast('Listo, empezamos de cero')});
-window.__st=st;
+window.__st=st;window.__seg=segment;window.__show=show;
 try{if('serviceWorker' in navigator&&location.protocol==='https:'&&!/claude/.test(location.hostname))navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}
 }
 </script>
