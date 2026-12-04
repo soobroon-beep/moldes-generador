@@ -412,18 +412,24 @@ function stats(auto){
 function renumber(){const v=st.pcs.filter(p=>!p.dead&&!p.fondo);const rowH=st.H/14;v.sort((a,b)=>(Math.floor(a.y0/rowH)-Math.floor(b.y0/rowH))||(a.x0-b.x0));v.forEach((p,i)=>p.num=i+1);for(const p of st.pcs)if(p.dead||p.fondo)p.num=0}
 
 /* ---------- Contornos vectoriales ---------- */
-function chains(W,H,E,ox=0,oy=0){
+function chains(W,H,E,ox=0,oy=0,raw=false){
   const VW=W+1,m=new Uint8Array(VW*(H+1));
-  for(let y=0;y<H;y++)for(let x=0;x<=W;x++){const a=x>0?E(x-1,y):-1,b=x<W?E(x,y):-1;if(a!==b){m[y*VW+x]|=2;m[(y+1)*VW+x]|=8}}
-  for(let y=0;y<=H;y++)for(let x=0;x<W;x++){const a=y>0?E(x,y-1):-1,b=y<H?E(x,y):-1;if(a!==b){m[y*VW+x]|=1;m[y*VW+x+1]|=4}}
+  for(let y=0;y<H;y++)for(let x=0;x<=W;x++){const a=x>0?E(x-1,y):-1,b=x<W?E(x,y):-1;if(a!==b&&a!==-9&&b!==-9){m[y*VW+x]|=2;m[(y+1)*VW+x]|=8}}
+  for(let y=0;y<=H;y++)for(let x=0;x<W;x++){const a=y>0?E(x,y-1):-1,b=y<H?E(x,y):-1;if(a!==b&&a!==-9&&b!==-9){m[y*VW+x]|=1;m[y*VW+x+1]|=4}}
   const pc=v=>(v&1)+(v>>1&1)+(v>>2&1)+(v>>3&1),deg=m.map(pc);
   const step={1:1,2:VW,4:-1,8:-VW},opp={1:4,2:8,4:1,8:2},out=[];
   const walk=(v,dir)=>{const s=v,pts=[v];for(;;){m[v]&=~dir;v+=step[dir];m[v]&=~opp[dir];pts.push(v);if(deg[v]!==2)break;const r=m[v];if(!r)break;dir=r&-r}
     const P=pts.map(k=>[k%VW+ox,((k/VW)|0)+oy]);out.push({pts:P,closed:v===s&&deg[s]===2})};
   for(let v=0;v<m.length;v++)if(deg[v]&&deg[v]!==2)while(m[v])walk(v,m[v]&-m[v]);
   for(let v=0;v<m.length;v++)while(m[v])walk(v,m[v]&-m[v]);
-  const eps=Math.max(1.1,Math.max(st.W||W,st.H||H)/650);return out.map(c=>{let p=c.pts;if(c.closed)p=p.slice(0,-1);if(p.length<2)return null;p=rdp(p,eps,c.closed);p=chaikin(p,c.closed,3);if(c.closed){const e=fitEllipse(p);if(e)p=e}let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const [x,y] of p){if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}return{pts:p,closed:c.closed,bb:[x0,y0,x1,y1]}}).filter(Boolean);
+  if(raw)return out.map(c=>({pts:c.closed?c.pts.slice(0,-1):c.pts,closed:c.closed}));
+  const sg=Math.max(1.6,Math.max(st.W||W,st.H||H)/600);return out.map(c=>{let p=c.pts;if(c.closed)p=p.slice(0,-1);if(p.length<2)return null;p=smoothPath(p,c.closed,sg);if(c.closed){const e=fitEllipse(p);if(e)p=e}let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const [x,y] of p){if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}return{pts:p,closed:c.closed,bb:[x0,y0,x1,y1]}}).filter(Boolean);
 }
+// línea limpia: se reparte el contorno cada 1 px, se suaviza (gaussiano) y se quitan puntos sobrantes
+function resample(p,closed,step=1){const q=[p[0]],n=p.length,lim=closed?n:n-1;let carry=0;for(let i=0;i<lim;i++){const a=p[i],b=p[(i+1)%n],L=Math.hypot(b[0]-a[0],b[1]-a[1]);let t=step-carry;while(t<=L){q.push([a[0]+(b[0]-a[0])*t/L,a[1]+(b[1]-a[1])*t/L]);t+=step}carry=L-(t-step)}if(!closed)q.push(p[n-1]);return q}
+function gauss(p,closed,sg){const n=p.length;if(n<5)return p;const R=Math.ceil(sg*2.5),w=[];for(let k=-R;k<=R;k++)w.push(Math.exp(-k*k/(2*sg*sg)));const out=new Array(n);
+  for(let i=0;i<n;i++){if(!closed&&(i===0||i===n-1)){out[i]=p[i];continue}let x=0,y=0,ws=0;const rr=closed?R:Math.min(R,i,n-1-i);for(let k=-rr;k<=rr;k++){const j=closed?((i+k)%n+n)%n:i+k;const wk=w[k+R];x+=p[j][0]*wk;y+=p[j][1]*wk;ws+=wk}out[i]=[x/ws,y/ws]}return out}
+function smoothPath(p,closed,sg){if(p.length<3)return p;let q=resample(p,closed,1);q=gauss(q,closed,sg);q=gauss(q,closed,sg*.6);return rdp(q,.3,closed)}
 // si un contorno cerrado es casi un círculo u óvalo, se cambia por uno perfecto
 function fitEllipse(p){const n=p.length;if(n<12)return null;let cx=0,cy=0;for(const [x,y] of p){cx+=x;cy+=y}cx/=n;cy/=n;let a=0,b=0,c=0;for(const [x,y] of p){const dx=x-cx,dy=y-cy;a+=dx*dx;b+=dx*dy;c+=dy*dy}a/=n;b/=n;c/=n;
   const t=Math.atan2(2*b,a-c)/2,ct=Math.cos(t),sn=Math.sin(t);let r1=0,r2=0;const uv=p.map(([x,y])=>{const dx=x-cx,dy=y-cy;return[dx*ct+dy*sn,-dx*sn+dy*ct]});for(const [u,v] of uv){r1+=u*u;r2+=v*v}r1=Math.sqrt(2*r1/n);r2=Math.sqrt(2*r2/n);if(r1<2||r2<2)return null;
@@ -629,9 +635,54 @@ function absorbMap(){const {W,H,lab:pix}=st,P=st.pcs,per=new Float64Array(P.leng
   // orilla exterior: se descuenta lo que la pieza tiene encima (ojos, mejillas…)
   const outer=Float64Array.from(per);for(const [k,c] of m){const a=Math.floor(k/P.length),b=k%P.length;if(c/per[a]>=.5)outer[b]-=c;else if(c/per[b]>=.5)outer[a]-=c}
   const A=P.map(()=>[]);for(const [k,c] of m){const a=Math.floor(k/P.length),b=k%P.length;for(const [u,v] of [[a,b],[b,a]]){const pu=P[u],pv=P[v];if(pu.dead||pv.dead||pu.fondo||pv.fondo)continue;if(c/Math.max(1,outer[v])>=.5&&c/per[u]<.5&&pv.area<pu.area*6)A[u].push(v)}}
-  ABS=A}
+  ABS=A;st._pair=m;st._outer=outer}
+// ---- completar lo que tapan otras piezas: cabeza redonda debajo del gorro, etc. ----
+function fitConic(P0){if(P0.length<8)return null;let mx=0,my=0;for(const [x,y] of P0){mx+=x;my+=y}mx/=P0.length;my/=P0.length;let sc=0;for(const [x,y] of P0)sc+=Math.hypot(x-mx,y-my);sc=sc/P0.length||1;
+  const M=Array.from({length:5},()=>new Float64Array(6));for(const [x0,y0] of P0){const x=(x0-mx)/sc,y=(y0-my)/sc,v=[x*x,x*y,y*y,x,y];for(let i=0;i<5;i++){for(let j=0;j<5;j++)M[i][j]+=v[i]*v[j];M[i][5]+=v[i]}}
+  for(let c=0;c<5;c++){let pv=c;for(let r=c+1;r<5;r++)if(Math.abs(M[r][c])>Math.abs(M[pv][c]))pv=r;[M[c],M[pv]]=[M[pv],M[c]];if(Math.abs(M[c][c])<1e-12)return null;for(let r=0;r<5;r++){if(r===c)continue;const f=M[r][c]/M[c][c];for(let k=c;k<6;k++)M[r][k]-=f*M[c][k]}}
+  const [A,B,C,D,E]=M.map((r,i)=>r[5]/r[i]),den=4*A*C-B*B;if(den<=0)return null;const cx=(B*E-2*C*D)/den,cy=(B*D-2*A*E)/den,Fp=A*cx*cx+B*cx*cy+C*cy*cy+D*cx+E*cy-1;
+  const th=.5*Math.atan2(B,A-C),ct=Math.cos(th),sn=Math.sin(th),Ap=A*ct*ct+B*ct*sn+C*sn*sn,Cp=A*sn*sn-B*ct*sn+C*ct*ct;if(-Fp/Ap<=0||-Fp/Cp<=0)return null;
+  return{cx:mx+cx*sc,cy:my+cy*sc,a:Math.sqrt(-Fp/Ap)*sc,b:Math.sqrt(-Fp/Cp)*sc,ct,sn}}
+function ellPt(e,t){const u=e.a*Math.cos(t),v=e.b*Math.sin(t);return[e.cx+u*e.ct-v*e.sn,e.cy+u*e.sn+v*e.ct]}
+function ellAng(e,[x,y]){const dx=x-e.cx,dy=y-e.cy,u=dx*e.ct+dy*e.sn,v=-dx*e.sn+dy*e.ct;return Math.atan2(v/e.b,u/e.a)}
+function ellErr(e,[x,y]){const dx=x-e.cx,dy=y-e.cy,u=dx*e.ct+dy*e.sn,v=-dx*e.sn+dy*e.ct;return Math.abs(Math.hypot(u/e.a,v/e.b)-1)}
+function fillPolys(polys,x0,y0,bw,bh){const F=new Uint8Array(bw*bh);for(let y=0;y<bh;y++){const yy=y+y0+.5,xs=[];for(const P of polys){const n=P.length;for(let i=0;i<n;i++){const [ax,ay]=P[i],[bx,by]=P[(i+1)%n];if((ay<=yy)!==(by<=yy))xs.push(ax+(yy-ay)*(bx-ax)/(by-ay))}}xs.sort((a,b)=>a-b);for(let k=0;k+1<xs.length;k+=2){const a=Math.max(0,Math.ceil(xs[k]-x0-.5)),b=Math.min(bw-1,Math.floor(xs[k+1]-x0-.5));for(let x=a;x<=b;x++)F[y*bw+x]=1}}return F}
+function completeLoop(raw,isReal,sg){
+  // raw: contorno en píxeles; isReal: si ese tramo es orilla propia de la pieza (no de lo que la tapa)
+  let q=resample(raw,true,1);const fl=q.map(pt=>{let bi=0,bd=1e9;return pt}),n0=raw.length;
+  const flags=[];{let j=0;for(const pt of q){let bd=1e9,bi=j;for(let k=-3;k<=40;k++){const t=((j+k)%n0+n0)%n0,d=(raw[t][0]-pt[0])**2+(raw[t][1]-pt[1])**2;if(d<bd){bd=d;bi=t}}j=bi;flags.push(isReal[bi])}}
+  q=gauss(q,true,sg);{const s0=flags.findIndex(f=>f);if(s0>0){q=q.slice(s0).concat(q.slice(0,s0));const f2=flags.slice(s0).concat(flags.slice(0,s0));flags.length=0;flags.push(...f2)}}const n=q.length;const real=q.filter((_,i)=>flags[i]);if(real.length<n*.06||real.length===n)return null;
+  // tramos tapados
+  const runs=[];let st0=flags.findIndex(f=>f);if(st0<0)return null;for(let k=0;k<n;k++){const i=(st0+k)%n;if(!flags[i]&&(k===0||flags[(i-1+n)%n])){let e=i;while(!flags[(e+1)%n])e=(e+1)%n;runs.push([i,e])}}
+  let e=fitConic(real);if(e){const errs=real.map(pt=>ellErr(e,pt)).sort((a,b)=>a-b);if(errs[Math.floor(errs.length*.8)]>.09)e=null}
+  const rep=new Map();
+  for(const [a,b] of runs){const A=q[(a-1+n)%n],B=q[(b+1)%n],len=((b-a+n)%n)+1;if(len<5)continue;const mid=q[(a+Math.floor(len/2))%n];let seg=null;
+    if(e){const t1=ellAng(e,A),t2=ellAng(e,B);const mk=dir=>{let d=t2-t1;if(dir>0){while(d<=0)d+=2*Math.PI}else{while(d>=0)d-=2*Math.PI}const m=Math.max(8,Math.round(Math.abs(d)*Math.max(e.a,e.b)));const out=[];for(let i=1;i<m;i++)out.push(ellPt(e,t1+d*i/m));return out};
+      const s1=mk(1),s2=mk(-1),dm=arr=>{const c=arr[arr.length>>1];return(c[0]-mid[0])**2+(c[1]-mid[1])**2};seg=dm(s1)<dm(s2)?s1:s2;
+      // empalme suave con la orilla real
+      const ea=Math.hypot(seg[0][0]-A[0],seg[0][1]-A[1]),eb=Math.hypot(seg[seg.length-1][0]-B[0],seg[seg.length-1][1]-B[1]);if(ea>6||eb>6)seg=null}
+    if(!seg){const P0=q[(a-4+n)%n],P3=q[(b+4)%n],L=Math.hypot(B[0]-A[0],B[1]-A[1]);const ta=[A[0]-P0[0],A[1]-P0[1]],tb=[P3[0]-B[0],P3[1]-B[1]],na=Math.hypot(...ta)||1,nb=Math.hypot(...tb)||1;const k=L*.55;
+      const c1=[A[0]+ta[0]/na*k,A[1]+ta[1]/na*k],c2=[B[0]-tb[0]/nb*k,B[1]-tb[1]/nb*k],m=Math.max(8,Math.round(L*1.3));seg=[];for(let i=1;i<m;i++){const t=i/m,u=1-t;seg.push([u*u*u*A[0]+3*u*u*t*c1[0]+3*u*t*t*c2[0]+t*t*t*B[0],u*u*u*A[1]+3*u*u*t*c1[1]+3*u*t*t*c2[1]+t*t*t*B[1]])}}
+    rep.set(a,[b,seg])}
+  const out=[];for(let i=0;i<n;){if(rep.has(i)){const [b,seg]=rep.get(i);out.push(...seg);if(b<i)break;i=b+1}else{out.push(q[i]);i++}}
+  // si el tramo daba la vuelta al inicio, quitar puntos ya cubiertos
+  return smoothPath(out,true,sg*.5)}
 function shapeOf(p){const {W,lab:pix}=st,ids=new Set([p.id,...((ABS&&ABS[p.id])||[]),...((p.encima||[]).filter(q=>st.pcs[q]&&!st.pcs[q].dead))]);let x0=p.x0,y0=p.y0,x1=p.x1,y1=p.y1;for(const q of ids){const Q=st.pcs[q];x0=Math.min(x0,Q.x0);y0=Math.min(y0,Q.y0);x1=Math.max(x1,Q.x1);y1=Math.max(y1,Q.y1)}
-  const bw=x1-x0+1,bh=y1-y0+1,F=new Uint8Array(bw*bh);for(let y=0;y<bh;y++)for(let x=0;x<bw;x++)F[y*bw+x]=ids.has(pix[(y+y0)*W+x+x0])?1:0;return{x0,y0,bw,bh,F:holes(F,bw,bh)}}
+  let bw=x1-x0+1,bh=y1-y0+1,F=new Uint8Array(bw*bh);for(let y=0;y<bh;y++)for(let x=0;x<bw;x++)F[y*bw+x]=ids.has(pix[(y+y0)*W+x+x0])?1:0;F=holes(F,bw,bh);
+  // ¿q va delante de p? (lo dice la IA con "encima"; si no, la pieza más rodeada por la otra va delante)
+  const P=st.pcs,front=q=>{const Q=P[q];if(!Q||Q.dead)return false;if(Q.fondo)return false;if((p.encima||[]).includes(q)||(ABS&&ABS[p.id]||[]).includes(q))return true;if((Q.encima||[]).includes(p.id)||(ABS&&ABS[q]||[]).includes(p.id))return false;
+    const k=p.id<q?p.id*P.length+q:q*P.length+p.id,c=(st._pair&&st._pair.get(k))||0;if(!c)return false;return c/Math.max(1,st._outer[q])>c/Math.max(1,st._outer[p.id])};
+  const fc=new Map(),isFront=q=>{if(!fc.has(q))fc.set(q,front(q));return fc.get(q)};
+  if(p.completar!==false){const sg=Math.max(1.6,Math.max(st.W,st.H)/600),loops=chains(bw,bh,(x,y)=>F[y*bw+x]?1:-1,0,0,true).filter(c=>c.closed&&c.pts.length>20);const polys=[];
+    const Hh=st.H;for(const L of loops){const isReal=L.pts.map(([x,y])=>{let own=false,ok=true;for(const [dx,dy] of [[0,0],[-1,0],[0,-1],[-1,-1]]){const xx=x+dx,yy=y+dy,X=xx+x0,Y=yy+y0;const inF=xx>=0&&yy>=0&&xx<bw&&yy<bh&&F[yy*bw+xx];
+        if(inF){if(pix[Y*W+X]===p.id)own=true}else if(X>=0&&Y>=0&&X<W&&Y<Hh){const q=pix[Y*W+X];if(isFront(q))ok=false}}return own&&ok});
+      if(!isReal.some(Boolean))continue;const c=completeLoop(L.pts,isReal,sg);if(!c)continue;polys.push(c.map(([x,y])=>[x+x0,y+y0]))}
+    // control: la forma completada no debe ser mucho más grande que la pieza con lo que lleva encima dentro de ella
+    if(polys.length){const pa=P=>{let a=0;for(let i=0;i<P.length;i++){const [x1,y1]=P[i],[x2,y2]=P[(i+1)%P.length];a+=x1*y2-x2*y1}return Math.abs(a/2)};const A=polys.reduce((t,P)=>t+pa(P),0);let own=0;for(let i=0;i<pix.length;i++)if(pix[i]===p.id)own++;let un=0;for(const v of F)un+=v;
+      if(A>Math.max(own*3.2,un*1.15)||A<own*.8)polys.length=0}
+    if(polys.length){let a=1e9,b=1e9,c=-1e9,d=-1e9;for(const P of polys)for(const [x,y] of P){a=Math.min(a,x);b=Math.min(b,y);c=Math.max(c,x);d=Math.max(d,y)}const nx0=Math.floor(a)-1,ny0=Math.floor(b)-1,nbw=Math.ceil(c)-nx0+2,nbh=Math.ceil(d)-ny0+2;
+      return{x0:nx0,y0:ny0,bw:nbw,bh:nbh,F:fillPolys(polys,nx0,ny0,nbw,nbh),poly:polys.map(P=>P.map(([x,y])=>[x-nx0,y-ny0]))}}}
+  return{x0,y0,bw,bh,F}}
 function figShape(){const {W}=st,[x0,y0,x1,y1]=st.fb,bw=x1-x0,bh=y1-y0,F=new Uint8Array(bw*bh);for(let y=0;y<bh;y++)for(let x=0;x<bw;x++)F[y*bw+x]=st.E[(y+y0)*W+x+x0]>=0?1:0;return{x0,y0,bw,bh,F:holes(F,bw,bh)}}
 // celdas de 2.5 mm para acomodar (con 1 celda de separación)
 function cellsOf(S,s,rot,txt){let cw0=Math.ceil(S.bw*s/RES),ch0=Math.ceil(S.bh*s/RES),g=new Uint8Array(cw0*ch0);
@@ -651,7 +702,8 @@ function pieceLabel(p,r,k){const txt=label(p);const size=Math.min(9,Math.max(2.3
 function labelItems(p,x,y,r,k,it){const L=pieceLabel(p,r,k);if(L.out)return false;if(TR)TR.labeled.add(p.id);
   L.lines.forEach((l,j)=>it.push({t:'text',x,y:y+(j-(L.lines.length-1)/2)*L.size*1.15+L.size*.35,s:L.size,txt:l,a:'middle',o:.85}));return true}
 function drawShape(S,s,ox,oy,rot,lw,it){const {W}=st,E=st.E,Hm=S.bh*s,T=(x,y)=>{const u=x*s,v=y*s;return rot?[ox+Hm-v,oy+u]:[ox+u,oy+v]};
-  const G=st.dibujo&&st.labOrig?st.labOrig:E,inner=chains(S.bw,S.bh,(x,y)=>S.F[y*S.bw+x]?G[(y+S.y0)*W+x+S.x0]:-1),outer=chains(S.bw,S.bh,(x,y)=>S.F[y*S.bw+x]?1:-1);
+  const Hh=st.H,G=st.dibujo&&st.labOrig?st.labOrig:E,gi=(x,y)=>{const X=x+S.x0,Y=y+S.y0;return X<0||Y<0||X>=W||Y>=Hh?-2:G[Y*W+X]};
+  const inner=chains(S.bw,S.bh,(x,y)=>{if(x<0||y<0||x>=S.bw||y>=S.bh||!S.F[y*S.bw+x])return -9;return gi(x,y)}),outer=S.poly?S.poly.map(P=>({pts:P,closed:true})):chains(S.bw,S.bh,(x,y)=>S.F[y*S.bw+x]?1:-1);
   for(const c of inner)it.push({t:'poly',pts:c.pts.map(q=>T(q[0],q[1])),closed:c.closed,w:lw*.6});
   for(const c of outer)it.push({t:'poly',pts:c.pts.map(q=>T(q[0],q[1])),closed:c.closed,w:lw});return T}
 let STRIP=null,PAGES=[],TR=null;
