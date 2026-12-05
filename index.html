@@ -285,16 +285,19 @@ $('#steps').addEventListener('click',e=>{const b=e.target.closest('button');if(!
 $('#fileIn').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;const u=URL.createObjectURL(f);const im=new Image();im.onload=()=>{st.img=im;st.file=f;$('#dropTxt').innerHTML='';const t=document.createElement('img');t.src=u;t.alt='Foto de la figura';$('#dropTxt').append(t);$('#goPiezas').disabled=false};im.src=u});
 $('#mAlto').addEventListener('input',e=>{$('#oAlto').value=e.target.value});
 $('#goPiezas').addEventListener('click',crear);
+async function esDibujo(){const im=st.img,sc=Math.min(1,300/Math.max(im.naturalWidth,im.naturalHeight)),W=Math.max(8,Math.round(im.naturalWidth*sc)),H=Math.max(8,Math.round(im.naturalHeight*sc)),c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');x.drawImage(im,0,0,W,H);const d=x.getImageData(0,0,W,H).data;let wh=0,dk=0,ch=0,n=W*H;
+  for(let i=0;i<n;i++){const v=lab(d[i*4],d[i*4+1],d[i*4+2]);if(v[0]>85)wh++;else if(v[0]<40)dk++;ch+=Math.hypot(v[1],v[2])}return wh>n*.45&&dk>n*.015&&ch/n<7}
 async function crear(){
   if(!st.img)return toast('Primero sube la foto');if(!$('#mNum').value.trim()||!$('#mNom').value.trim())return toast('Pon el número y el nombre del modelo');
   $('#oAlto').value=$('#mAlto').value;st.matEdit=false;st.insEdit=false;st.rev=null;$('#oMat').value='';$('#oIns').value='';
   const paso=t=>{busy(t)};
   try{
-    let det=+$('#sD').value;await segment({det});
-    if(provider()){paso('La IA está viendo la figura y nombrando cada pieza…');await nombrar()}
+    let det=+$('#sD').value,hecho=false;
+    if(provider()&&!(await esDibujo())){try{paso('La IA está haciendo el despiece…');const res=await piezasIA();await despieceSAM(res);hecho=true}catch(e){console.warn('despiece IA',e)}}
+    if(!hecho){await segment({det});if(provider()){paso('La IA está viendo la figura y nombrando cada pieza…');await nombrar()}}
     paso('Armando el molde a tamaño real…');await tick();buildMolde();
     paso('Revisando que no falte ninguna pieza…');let C=await fullReview(true);
-    if(st.rev.ai.faltan.length&&det<10){det=Math.min(10,det+1);paso('Faltaban piezas: buscando con más detalle…');await segment({det});if(provider())await nombrar();buildMolde();paso('Revisando otra vez…');C=await fullReview(true)}
+    if(!hecho&&st.rev.ai.faltan.length&&det<10){det=Math.min(10,det+1);paso('Faltaban piezas: buscando con más detalle…');await segment({det});if(provider())await nombrar();buildMolde();paso('Revisando otra vez…');C=await fullReview(true)}
     busy('');show('molde');
   }catch(e){console.error(e);busy('');toast('Algo falló, intenta de nuevo')}}
 
@@ -412,15 +415,16 @@ function stats(auto){
 function renumber(){const v=st.pcs.filter(p=>!p.dead&&!p.fondo);const rowH=st.H/14;v.sort((a,b)=>(Math.floor(a.y0/rowH)-Math.floor(b.y0/rowH))||(a.x0-b.x0));v.forEach((p,i)=>p.num=i+1);for(const p of st.pcs)if(p.dead||p.fondo)p.num=0}
 
 /* ---------- Contornos vectoriales ---------- */
-function chains(W,H,E,ox=0,oy=0,raw=false){
+function chains(W,H,E,ox=0,oy=0,raw=false,bin=false){
   const VW=W+1,m=new Uint8Array(VW*(H+1));
   for(let y=0;y<H;y++)for(let x=0;x<=W;x++){const a=x>0?E(x-1,y):-1,b=x<W?E(x,y):-1;if(a!==b&&a!==-9&&b!==-9){m[y*VW+x]|=2;m[(y+1)*VW+x]|=8}}
   for(let y=0;y<=H;y++)for(let x=0;x<W;x++){const a=y>0?E(x,y-1):-1,b=y<H?E(x,y):-1;if(a!==b&&a!==-9&&b!==-9){m[y*VW+x]|=1;m[y*VW+x+1]|=4}}
   const pc=v=>(v&1)+(v>>1&1)+(v>>2&1)+(v>>3&1),deg=m.map(pc);
   const step={1:1,2:VW,4:-1,8:-VW},opp={1:4,2:8,4:1,8:2},out=[];
-  const walk=(v,dir)=>{const s=v,pts=[v];for(;;){m[v]&=~dir;v+=step[dir];m[v]&=~opp[dir];pts.push(v);if(deg[v]!==2)break;const r=m[v];if(!r)break;dir=r&-r}
+  const left={1:8,8:4,4:2,2:1},right={1:2,2:4,4:8,8:1};
+  const walk=(v,dir)=>{const s=v,pts=[v];for(;;){m[v]&=~dir;v+=step[dir];m[v]&=~opp[dir];pts.push(v);if(deg[v]!==2&&!(bin&&deg[v]===4))break;const r=m[v];if(!r)break;if(bin&&deg[v]===4){const L=left[dir];dir=(r&L)?L:(r&dir)?dir:(r&right[dir])?right[dir]:(r&-r)}else dir=r&-r}
     const P=pts.map(k=>[k%VW+ox,((k/VW)|0)+oy]);out.push({pts:P,closed:v===s&&deg[s]===2})};
-  for(let v=0;v<m.length;v++)if(deg[v]&&deg[v]!==2)while(m[v])walk(v,m[v]&-m[v]);
+  if(!bin)for(let v=0;v<m.length;v++)if(deg[v]&&deg[v]!==2)while(m[v])walk(v,m[v]&-m[v]);
   for(let v=0;v<m.length;v++)while(m[v])walk(v,m[v]&-m[v]);
   if(raw)return out.map(c=>({pts:c.closed?c.pts.slice(0,-1):c.pts,closed:c.closed}));
   const sg=Math.max(1.6,Math.max(st.W||W,st.H||H)/(st.sam?280:600));return out.map(c=>{let p=c.pts;if(c.closed)p=p.slice(0,-1);if(p.length<2)return null;p=smoothPath(p,c.closed,sg);if(c.closed){const e=fitEllipse(p);if(e)p=e}let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const [x,y] of p){if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}return{pts:p,closed:c.closed,bb:[x0,y0,x1,y1]}}).filter(Boolean);
@@ -612,6 +616,79 @@ $('#aiStop').addEventListener('click',()=>aiCtl&&aiCtl.abort());
 const VOC={pinguino:'pingüino',pinguinos:'pingüinos',pinguina:'pingüina',pinguinita:'pingüinita',pinguinito:'pingüinito',arandano:'arándano',corazon:'corazón',raton:'ratón',ratones:'ratones',baston:'bastón',limon:'limón',bebe:'bebé',angel:'ángel',algodon:'algodón',boton:'botón',botones:'botones',munequito:'muñequito',muneco:'muñeco',muneca:'muñeca',nino:'niño',nina:'niña',senor:'señor',corbatin:'corbatín',jengibre:'jengibre',regalo:'regalo',campana:'campana',oido:'oído',pestana:'pestaña',pestanas:'pestañas',nariz:'nariz',estomago:'estómago',musica:'música',musical:'musical',gorrito:'gorrito'};
 function fixText(t){t=String(t||'').replace(/\s+/g,' ').trim().replace(/\bpzas?\.?(?=\s|$)/gi,m=>m.toLowerCase().replace('.',''));t=t.replace(/[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]+/g,w=>{const r=VOC[w.toLowerCase()];if(!r)return w;return w[0]===w[0].toUpperCase()?r[0].toUpperCase()+r.slice(1):r});return t?t[0].toUpperCase()+t.slice(1):t}
 
+/* ---------- Recortador de siluetas (MobileSAM en el navegador) ---------- */
+const SAMDIR=new URL('sam/',location.href).href;let samS=null;
+function loadScript(u){return new Promise((ok,no)=>{const s=document.createElement('script');s.src=u;s.onload=ok;s.onerror=no;document.head.append(s)})}
+async function samLoad(){if(samS)return samS;if(!window.ort)await loadScript(SAMDIR+'ort.wasm.min.js');ort.env.wasm.numThreads=1;ort.env.wasm.wasmPaths=SAMDIR;
+  const o={executionProviders:['wasm']};samS={enc:await ort.InferenceSession.create(SAMDIR+'mobile_sam.encoder.onnx',o),dec:await ort.InferenceSession.create(SAMDIR+'sam_vit_h_4b8939.decoder.onnx',o)};return samS}
+async function samEmbed(img){const w=img.naturalWidth,h=img.naturalHeight,s=1024/Math.max(w,h),nw=Math.round(w*s),nh=Math.round(h*s);const c=document.createElement('canvas');c.width=nw;c.height=nh;const x=c.getContext('2d');x.drawImage(img,0,0,nw,nh);const d=x.getImageData(0,0,nw,nh).data;
+  const t=new Float32Array(3*1024*1024),M=[123.675,116.28,103.53],S=[58.395,57.12,57.375];for(let y=0;y<nh;y++)for(let xx=0;xx<nw;xx++){const i=(y*nw+xx)*4;for(let k=0;k<3;k++)t[k*1048576+y*1024+xx]=(d[i+k]-M[k])/S[k]}
+  const r=await samS.enc.run({x:new ort.Tensor('float32',t,[1,3,1024,1024])});return{emb:r.image_embeddings,s:s*Math.max(w,h)/1}}
+// pos/neg en coordenadas de la imagen de trabajo (W×H); devuelve máscara W×H
+async function samSeg(E,W,H,pos,neg){const k=1024/Math.max(W,H),pts=[],lab=[];for(const [x,y] of pos){pts.push(x*k,y*k);lab.push(1)}for(const [x,y] of neg){pts.push(x*k,y*k);lab.push(0)}pts.push(0,0);lab.push(-1);
+  const r=await samS.dec.run({image_embeddings:E.emb,point_coords:new ort.Tensor('float32',new Float32Array(pts),[1,lab.length,2]),point_labels:new ort.Tensor('float32',new Float32Array(lab),[1,lab.length]),
+    mask_input:new ort.Tensor('float32',new Float32Array(65536),[1,1,256,256]),has_mask_input:new ort.Tensor('float32',new Float32Array([0]),[1]),orig_im_size:new ort.Tensor('float32',new Float32Array([H,W]),[2])});
+  const m=r.masks.data,iou=r.iou_predictions.data,n=r.masks.dims[1],N=W*H;let best=-1,bs=-1e9;
+  for(let i=0;i<n;i++){const o=i*N,inP=pos.filter(([x,y])=>m[o+Math.round(y)*W+Math.round(x)]>0).length/Math.max(1,pos.length),inN=neg.some(([x,y])=>m[o+Math.round(y)*W+Math.round(x)]>0);const sc=(inP>=.85&&!inN&&iou[i]>.6?10:0)+iou[i];if(sc>bs){bs=sc;best=i}}
+  const out=new Uint8Array(N),o=best*N;for(let i=0;i<N;i++)out[i]=m[o+i]>0?1:0;return out}
+// pieza de un solo color hecha de muchas partes (corona de hojas): todo lo de ese color en la zona
+function colorMask(rgba,W,H,pts,zona){const N=W*H,hue=new Float32Array(N),sat=new Float32Array(N),val=new Float32Array(N);
+  for(let i=0;i<N;i++){const r=rgba[i*4]/255,g=rgba[i*4+1]/255,b=rgba[i*4+2]/255,mx=Math.max(r,g,b),mn=Math.min(r,g,b),d=mx-mn+1e-6;let h=mx===r?((g-b)/d%6)*60:mx===g?((b-r)/d+2)*60:((r-g)/d+4)*60;if(h<0)h+=360;hue[i]=h;sat[i]=(mx-mn)/(mx+1e-6);val[i]=mx}
+  const hs=pts.map(([x,y])=>hue[Math.round(y)*W+Math.round(x)]).sort((a,b)=>a-b),h0=hs[hs.length>>1],z=zona||[0,0,W,H];let m=new Uint8Array(N);
+  for(let y=Math.max(0,z[1]|0);y<Math.min(H,z[3]);y++)for(let x=Math.max(0,z[0]|0);x<Math.min(W,z[2]);x++){const i=y*W+x;let dh=Math.abs(hue[i]-h0);dh=Math.min(dh,360-dh);if(dh<42&&sat[i]>.18&&val[i]>.12)m[i]=1}
+  const R=Math.max(3,Math.round(Math.max(W,H)/170)),morph=(A,dil)=>{const B=new Uint8Array(N),C=new Uint8Array(N);for(let y=0;y<H;y++){let run=0;for(let x=0;x<W;x++){}}
+    for(let y=0;y<H;y++)for(let x=0;x<W;x++){let v=dil?0:1;for(let k=-R;k<=R;k++){const xx=x+k;const a=xx<0||xx>=W?(dil?0:1):A[y*W+xx];if(dil?a:!a){v=dil?1:0;break}}B[y*W+x]=v}
+    for(let y=0;y<H;y++)for(let x=0;x<W;x++){let v=dil?0:1;for(let k=-R;k<=R;k++){const yy=y+k;const a=yy<0||yy>=H?(dil?0:1):B[yy*W+x];if(dil?a:!a){v=dil?1:0;break}}C[y*W+x]=v}return C};
+  m=morph(morph(m,true),false);
+  const lab=new Int32Array(N).fill(-1),sz=[],stk=new Int32Array(N);for(let i=0;i<N;i++){if(!m[i]||lab[i]>=0)continue;let sp=0,c=0;stk[sp++]=i;lab[i]=sz.length;while(sp){const p=stk[--sp];c++;const x=p%W;for(const q of [x>0?p-1:-1,x<W-1?p+1:-1,p-W,p+W])if(q>=0&&q<N&&m[q]&&lab[q]<0){lab[q]=sz.length;stk[sp++]=q}}sz.push(c)}
+  const mx=Math.max(0,...sz),out=new Uint8Array(N);for(let i=0;i<N;i++)if(lab[i]>=0&&sz[lab[i]]>=mx*.08)out[i]=1;return out}
+// quita islitas sueltas y tapa agujeritos de un recorte
+function limpiaMask(m,W,H){const N=W*H,lab=new Int32Array(N).fill(-1),sz=[],stk=new Int32Array(N);
+  const comp=(val)=>{lab.fill(-1);sz.length=0;for(let i=0;i<N;i++){if(m[i]!==val||lab[i]>=0)continue;let sp=0,c=0;stk[sp++]=i;lab[i]=sz.length;while(sp){const p=stk[--sp];c++;const x=p%W;for(const q of [x>0?p-1:-1,x<W-1?p+1:-1,p-W,p+W])if(q>=0&&q<N&&m[q]===val&&lab[q]<0){lab[q]=sz.length;stk[sp++]=q}}sz.push(c)}};
+  comp(1);let tot=0,mx=0;for(const c of sz){tot+=c;mx=Math.max(mx,c)}for(let i=0;i<N;i++)if(m[i]&&sz[lab[i]]<Math.max(30,mx*.06))m[i]=0;
+  comp(0);for(let i=0;i<N;i++)if(!m[i]&&sz[lab[i]]<Math.max(30,tot*.004)){const x=i%W,y=(i/W)|0;if(x>0&&y>0&&x<W-1&&y<H-1)m[i]=1}return m}
+// la IA dice qué piezas hay (estilo Gaby's) y dónde; el recortador saca cada silueta
+async function piezasIA(){
+  const colores=[...new Set(pal().map(p=>p.n))].join(', '),ej=examples(),fx=fixes.slice(-20).map(f=>`"${f.de}" -> "${f.a}"`).join('; ');
+  const prompt=`Eres la diseñadora de moldes de "Moldes y Diseños Gaby's" (figuras de fieltro). Te doy la foto de una figura terminada${$('#mNom').value?` ("${$('#mNom').value}")`:''}. Haz el DESPIECE como lo hace Gaby: la lista de piezas de fieltro que hay que cortar.
+Reglas del despiece de Gaby:
+- Cada pieza real de fieltro una vez. Las piezas que se repiten iguales (dos orejas, dos ojos, adornos iguales) se ponen UNA vez con su cantidad total ("Cuerno 2 pzas café", "Ojos 1 pza bco c/1").
+- Las piezas de atrás van completas (la cabeza completa aunque la tape el gorro). Ordena la lista de ATRÁS hacia ADELANTE.
+- Adornos que se repiten muchísimo (hojitas de una corona) van como UNA pieza de muestra con cantidad (por ejemplo 40).
+- Lo que es una sola pieza aunque tenga bordados, lentejuelas o costuras es UNA pieza.
+- No incluyas letras, logos, marcas de agua, el fondo ni la pared.
+Para cada pieza da "puntos": 1 a 5 puntos [x,y] en PORCENTAJE de la foto (0-100) que caigan DENTRO de esa pieza, bien repartidos en piezas grandes y lejos de las orillas; y si ayuda, "no": puntos que NO son de esa pieza.
+"forma": "aro" (pieza en forma de dona, como una corona), "circulo", "ovalo" o null.
+"partes": true cuando la pieza es de varios pedazos de colores distintos (bufanda de parches), así cada punto se recorta y se juntan.
+"por_color": true sólo para piezas grandes de un solo color hechas de muchas partes (una corona de hojas), con "zona":[x0,y0,x1,y1] en porcentaje.
+color: uno de: ${colores}. cantidad: piezas a cortar. nota: "rellenar", "bordar", "c/1" o "".
+${ej?`Moldes anteriores de Gaby's (imita su manera de nombrar):\n${ej}\n`:''}${fx?`Correcciones de Gaby: ${fx}\n`:''}Escribe también la lista de material y unas instrucciones breves.
+Responde SOLO JSON: {"piezas":[{"nombre":"Corona","cantidad":2,"color":"Verde","nota":"","puntos":[[6,50],[94,50]],"no":[],"forma":"aro","por_color":true,"zona":[2,8,99,92]},{"nombre":"Bufanda","cantidad":2,"color":"Estampado","puntos":[[43,56],[52,57]],"partes":true}],"material":"Lista de material: ...","instrucciones":"1. ..."}`;
+  const res=await aiJSON(prompt,[await photoBlob()],null,n=>busy('La IA está haciendo el despiece… '+n+' letras'));
+  if(!res||!Array.isArray(res.piezas)||!res.piezas.length)throw{code:'invalid_json'};return res}
+async function despieceSAM(res){
+  busy('Cargando el recortador de siluetas (la primera vez tarda)…');await samLoad();
+  const im=st.img,sc=Math.min(1,1100/Math.max(im.naturalWidth,im.naturalHeight)),W=Math.round(im.naturalWidth*sc),H=Math.round(im.naturalHeight*sc);
+  const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');x.drawImage(im,0,0,W,H);const rgba=x.getImageData(0,0,W,H).data;
+  busy('Viendo la foto…');const E=await samEmbed(im);const N=W*H,lab=new Int16Array(N).fill(-1),raws=[],info=[];const P=a=>(a||[]).filter(v=>Array.isArray(v)&&v.length===2).map(([px,py])=>[Math.max(0,Math.min(W-1,px*W/100)),Math.max(0,Math.min(H-1,py*H/100))]);
+  for(let k=0;k<res.piezas.length;k++){const pc=res.piezas[k];busy(`Recortando piezas… ${k+1} de ${res.piezas.length}`);await tick();const pos=P(pc.puntos);if(!pos.length){raws.push(new Uint8Array(N));info.push(null);continue}
+    let m;if(pc.por_color){const z=Array.isArray(pc.zona)&&pc.zona.length===4?pc.zona.map((v,i)=>v*(i%2?H:W)/100):null;m=colorMask(rgba,W,H,pos,z)}
+    else if(pc.partes){m=new Uint8Array(N);for(const pt of pos){const mm=await samSeg(E,W,H,[pt],P(pc.no));for(let i=0;i<N;i++)if(mm[i])m[i]=1}}
+    else m=await samSeg(E,W,H,pos,P(pc.no));
+    m=limpiaMask(m,W,H);
+    raws.push(m);for(let i=0;i<N;i++)if(m[i])lab[i]=k;
+    info.push({nombre:fixText(String(pc.nombre||'Pieza')).slice(0,60),cant:Math.max(1,Math.min(200,Math.round(+pc.cantidad)||1)),color:pal().some(p=>p.n===pc.color)?pc.color:String(pc.color||''),nota:String(pc.nota||'').slice(0,60),forma:['aro','circulo','ovalo'].includes(pc.forma)?pc.forma:null})}
+  for(let k=0;k<info.length;k++){if(!info[k])continue;const a=raws[k];info[k].encima=[];for(let j=k+1;j<info.length;j++){if(!info[j])continue;let inter=0,aj=0;const b=raws[j];for(let i=0;i<N;i++){if(b[i]){aj++;if(a[i])inter++}}if(aj&&inter/aj>.3)info[k].encima.push(j)}}
+  // piezas vacías fuera
+  const keep=info.map((v,k)=>v?k:-1).filter(k=>k>=0),remap=new Map(keep.map((k,i)=>[k,i]));const lab2=new Int16Array(N);for(let i=0;i<N;i++)lab2[i]=lab[i]<0?-1:(remap.has(lab[i])?remap.get(lab[i]):-1);
+  const info2=keep.map(k=>({...info[k],encima:info[k].encima.filter(j=>remap.has(j)).map(j=>remap.get(j))}));
+  cargarPiezas(lab2,W,H,info2,rgba);if(res.material){$('#oMat').value=String(res.material);st.matEdit=true}if(res.instrucciones){$('#oIns').value=String(res.instrucciones);st.insEdit=true}}
+function cargarPiezas(lab,W,H,info,rgba){const N=W*H,n=info.length,pix=new Int32Array(N);for(let i=0;i<N;i++)pix[i]=lab[i]<0?n:lab[i];
+  if(!rgba){const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');x.drawImage(st.img,0,0,W,H);rgba=x.getImageData(0,0,W,H).data}
+  st.rgba=rgba;st.W=W;st.H=H;st.lab=pix;st.undo=[];st.sel=-1;st.dibujo=false;st.sam=true;
+  st.pcs=info.map((o,id)=>({id,dead:false,name:o.nombre,qty:o.cant||1,color:o.color||'',nota:o.nota||'',fondo:false,aparte:false,manualColor:true,encima:o.encima||[],forma:o.forma||null})).concat([{id:n,dead:false,name:'',qty:1,color:'',nota:'',fondo:true,fl:true,manualColor:true}]);
+  stats(false);st.labOrig=st.lab.slice();renumber();geometry();refresh()}
+
 /* ---------- Construcción del molde: tira de plotter de 60 cm ---------- */
 const PLOT=600,MG=10,RES=2.5;
 function autoMat(){const v=st.pcs.filter(p=>!p.dead&&!p.fondo),s=mmPerPx(),by=new Map();for(const p of v){const cm2=p.area*p.qty*(s/10)**2*1.15;by.set(p.color,(by.get(p.color)||0)+cm2)}
@@ -680,7 +757,7 @@ function shapeOf(p){const {W,lab:pix}=st;
      if(comp.length>bw*bh*.02&&bg>comp.length*.35)for(const j of comp)F[j]=0}}
   const realOf=L=>L.map(([x,y])=>{let own=false,ok=true;for(const [dx,dy] of [[0,0],[-1,0],[0,-1],[-1,-1]]){const xx=x+dx,yy=y+dy,X=xx+x0,Y=yy+y0;const inF=xx>=0&&yy>=0&&xx<bw&&yy<bh&&F[yy*bw+xx];
       if(inF){if(pix[Y*W+X]===p.id)own=true}else if(X>=0&&Y>=0&&X<W&&Y<st.H){if(isFront(pix[Y*W+X]))ok=false}}return own&&ok});
-  if(p.forma){const lp=chains(bw,bh,(x,y)=>F[y*bw+x]?1:-1,0,0,true).filter(c=>c.closed&&c.pts.length>20);const polys=[];
+  if(p.forma){const lp=chains(bw,bh,(x,y)=>F[y*bw+x]?1:-1,0,0,true,true).filter(c=>c.closed&&c.pts.length>20);const polys=[];
     const box=L=>{let a=1e9,b=1e9,c=-1e9,d=-1e9;for(const [x,y] of L.pts){a=Math.min(a,x);b=Math.min(b,y);c=Math.max(c,x);d=Math.max(d,y)}return[a,b,c,d,(c-a)*(d-b)]};
     const ell=(L,circ)=>{const rl=realOf(L.pts),pts=L.pts.filter((_,i)=>rl[i]);let e=fitConic(pts.length>=12?pts:L.pts);if(!e)return null;if(circ){const r=(e.a+e.b)/2;e={...e,a:r,b:r}}const m=Math.round(Math.max(e.a,e.b)*2);const q=[];for(let i=0;i<m;i++)q.push(ellPt(e,i/m*2*Math.PI).map((v,k)=>v+(k?y0:x0)));return q};
     lp.sort((u,v)=>box(v)[4]-box(u)[4]);const out=lp[0];
@@ -700,10 +777,10 @@ function shapeOf(p){const {W,lab:pix}=st;
       if(p.forma==='aro'){const ob=box(out);const hole=lp.slice(1).find(L=>{const bb=box(L);if(bb[0]<ob[0]||bb[2]>ob[2]||bb[1]<ob[1]||bb[3]>ob[3])return false;const cx=Math.round((bb[0]+bb[2])/2),cy=Math.round((bb[1]+bb[3])/2);return !F[cy*bw+cx]});if(hole){const h=ell(hole,false);if(h)polys.push(h)}}}
     if(polys.length){let a=1e9,b=1e9,c=-1e9,d=-1e9;for(const P of polys)for(const [x,y] of P){a=Math.min(a,x);b=Math.min(b,y);c=Math.max(c,x);d=Math.max(d,y)}const nx0=Math.floor(a)-1,ny0=Math.floor(b)-1,nbw=Math.ceil(c)-nx0+2,nbh=Math.ceil(d)-ny0+2;
       return{x0:nx0,y0:ny0,bw:nbw,bh:nbh,F:fillPolys(polys,nx0,ny0,nbw,nbh),poly:polys.map(P=>P.map(([x,y])=>[x-nx0,y-ny0])),pid:p.id}}}
-  if(p.completar!==false){const sg=Math.max(1.6,Math.max(st.W,st.H)/(st.sam?280:600)),loops=chains(bw,bh,(x,y)=>F[y*bw+x]?1:-1,0,0,true).filter(c=>c.closed&&c.pts.length>20);const polys=[];
+  if(p.completar!==false){const sg=Math.max(1.6,Math.max(st.W,st.H)/(st.sam?280:600)),loops=chains(bw,bh,(x,y)=>F[y*bw+x]?1:-1,0,0,true,true).filter(c=>c.closed&&c.pts.length>20);const polys=[];
     const Hh=st.H;for(const L of loops){const isReal=L.pts.map(([x,y])=>{let own=false,ok=true;for(const [dx,dy] of [[0,0],[-1,0],[0,-1],[-1,-1]]){const xx=x+dx,yy=y+dy,X=xx+x0,Y=yy+y0;const inF=xx>=0&&yy>=0&&xx<bw&&yy<bh&&F[yy*bw+xx];
         if(inF){if(pix[Y*W+X]===p.id)own=true}else if(X>=0&&Y>=0&&X<W&&Y<Hh){const q=pix[Y*W+X];if(isFront(q))ok=false}}return own&&ok});
-      if(!isReal.some(Boolean))continue;const c=completeLoop(L.pts,isReal,sg);if(!c)continue;polys.push(c.map(([x,y])=>[x+x0,y+y0]))}
+      if(!isReal.some(Boolean))continue;let c=completeLoop(L.pts,isReal,sg);if(c&&!c.every(([x,y])=>isFinite(x)&&isFinite(y)))c=smoothPath(L.pts,true,sg);if(!c)continue;polys.push(c.map(([x,y])=>[x+x0,y+y0]))}
     // control: la forma completada no debe ser mucho más grande que la pieza con lo que lleva encima dentro de ella
     if(polys.length){const pa=P=>{let a=0;for(let i=0;i<P.length;i++){const [x1,y1]=P[i],[x2,y2]=P[(i+1)%P.length];a+=x1*y2-x2*y1}return Math.abs(a/2)};const A=polys.reduce((t,P)=>t+pa(P),0);let own=0;for(let i=0;i<pix.length;i++)if(pix[i]===p.id)own++;let un=0;for(const v of F)un+=v;
       if(A>Math.max(own*3.2,un*1.15)||A<own*.8)polys.length=0}
@@ -734,7 +811,7 @@ function drawShape(S,s,ox,oy,rot,lw,it){const {W}=st,E=st.E,Hm=S.bh*s,T=(x,y)=>{
   let keep=null;if(!st.dibujo&&S.pid!=null){const inside=new Map();for(let y=0;y<S.bh;y++)for(let x=0;x<S.bw;x++){if(!S.F[y*S.bw+x])continue;const X=x+S.x0,Y=y+S.y0;if(X<0||Y<0||X>=W||Y>=Hh)continue;const q=G[Y*W+X];inside.set(q,(inside.get(q)||0)+1)}
     keep=new Set([S.pid]);for(const [q,c] of inside){const Q=st.pcs[q];if(Q&&!Q.fondo&&c>=Q.area*.8)keep.add(q)}}
   const gi=(x,y)=>{const X=x+S.x0,Y=y+S.y0;if(X<0||Y<0||X>=W||Y>=Hh)return -2;const v=G[Y*W+X];return keep&&!keep.has(v)?S.pid:v};
-  const inner=chains(S.bw,S.bh,(x,y)=>{if(x<0||y<0||x>=S.bw||y>=S.bh||!S.F[y*S.bw+x])return -9;return gi(x,y)}),outer=S.poly?S.poly.map(P=>({pts:P,closed:true})):chains(S.bw,S.bh,(x,y)=>S.F[y*S.bw+x]?1:-1);
+  const inner=chains(S.bw,S.bh,(x,y)=>{if(x<0||y<0||x>=S.bw||y>=S.bh||!S.F[y*S.bw+x])return -9;return gi(x,y)}),outer=S.poly?S.poly.map(P=>({pts:P,closed:true})):chains(S.bw,S.bh,(x,y)=>S.F[y*S.bw+x]?1:-1,0,0,false,true);
   if(!S.noGuides)for(const c of inner)it.push({t:'poly',pts:c.pts.map(q=>T(q[0],q[1])),closed:c.closed,w:lw*.6});
   for(const c of outer)it.push({t:'poly',pts:c.pts.map(q=>T(q[0],q[1])),closed:c.closed,w:lw});return T}
 let STRIP=null,PAGES=[],TR=null;
@@ -906,11 +983,8 @@ if(biblio.length>=2){const med=a=>a.slice().sort((x,y)=>x-y)[a.length>>1];$('#sK
 $('#cbImp').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;try{const j=JSON.parse(await f.text());if(Array.isArray(j.learned))learned=j.learned.filter(s=>s&&typeof s.n==='string'&&Array.isArray(s.lab));if(Array.isArray(j.biblio)){biblio=j.biblio;LS.set('biblio',biblio)}if(Array.isArray(j.fixes)){fixes=j.fixes;LS.set('fixes',fixes)}memUI();if(Array.isArray(j.extra))extra=j.extra.filter(x=>Array.isArray(x)&&typeof x[0]==='string'&&/^#[0-9a-f]{6}$/i.test(x[1]));if(j.set)for(const k in DEF)if(typeof j.set[k]==='string')set[k]=j.set[k];LS.set('cerebro',learned);LS.set('extra',extra);saveSet();palUI();logoUI();toast('Cerebro cargado')}catch(err){toast('Ese archivo no es un respaldo válido')}});
 $('#cbReset').addEventListener('click',()=>{if(!$('#cbReset').dataset.ok){$('#cbReset').dataset.ok=1;$('#cbReset').textContent='Toca otra vez para confirmar';setTimeout(()=>{delete $('#cbReset').dataset.ok;$('#cbReset').textContent='Olvidar lo aprendido'},3000);return}learned=[];LS.set('cerebro',learned);palUI();toast('Listo, empezamos de cero')});
 // piezas ya recortadas (por el recortador de siluetas): etiqueta por píxel + datos de cada pieza
-window.__cargarPiezas=(b64,W,H,info)=>{const bin=atob(b64),N=W*H,n=info.length,pix=new Int32Array(N);for(let i=0;i<N;i++){let v=bin.charCodeAt(2*i)|(bin.charCodeAt(2*i+1)<<8);if(v>=32768)v-=65536;pix[i]=v<0?n:v}
-  const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');x.drawImage(st.img,0,0,W,H);st.rgba=x.getImageData(0,0,W,H).data;st.W=W;st.H=H;st.lab=pix;st.undo=[];st.sel=-1;st.dibujo=false;st.sam=true;
-  st.pcs=info.map((o,id)=>({id,dead:false,name:o.nombre,qty:o.cant||1,color:o.color||'',nota:o.nota||'',fondo:false,aparte:false,manualColor:true,encima:o.encima||[],forma:o.forma||null})).concat([{id:n,dead:false,name:'',qty:1,color:'',nota:'',fondo:true,fl:true,manualColor:true}]);
-  stats(false);st.labOrig=st.lab.slice();renumber();geometry();refresh();if(info.material){$('#oMat').value=info.material;st.matEdit=true}};
-window.__st=st;window.__seg=segment;window.__show=show;
+window.__cargarPiezas=(b64,W,H,info)=>{const bin=atob(b64),N=W*H,lab=new Int16Array(N);for(let i=0;i<N;i++){let v=bin.charCodeAt(2*i)|(bin.charCodeAt(2*i+1)<<8);if(v>=32768)v-=65536;lab[i]=v}cargarPiezas(lab,W,H,info)};
+window.__strip=()=>STRIP;window.__chains=chains;window.__shapeOf=shapeOf;window.__absorb=absorbMap;window.__st=st;window.__piezasIA=piezasIA;window.__despiece=despieceSAM;window.__seg=segment;window.__show=show;
 try{if('serviceWorker' in navigator&&location.protocol==='https:'&&!/claude/.test(location.hostname))navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}
 }
 </script>
