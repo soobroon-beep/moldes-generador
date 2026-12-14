@@ -10,7 +10,7 @@
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Arvo:wght@400;700&family=Nunito:wght@400;600;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Arvo:wght@400;700&family=Cutive&family=Nunito:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
 /* VOICE: cálido, de taller de costura; claro y con botones grandes para usar en tablet
    IDEA: la mesa de corte — foto de la figura a un lado, hojas de molde blancas al otro
@@ -660,7 +660,7 @@ Reglas del despiece de Gaby:
 - Lo que es una sola pieza aunque tenga bordados, lentejuelas o costuras es UNA pieza.
 - No incluyas letras, logos, marcas de agua, el fondo ni la pared.
 Para cada pieza da "caja":[x0,y0,x1,y1] (el rectángulo en PORCENTAJE donde se ve la pieza) y "puntos": 1 a 5 puntos [x,y] en PORCENTAJE de la foto (0-100) que caigan DENTRO de esa pieza, bien repartidos en piezas grandes y lejos de las orillas; y si ayuda, "no": puntos que NO son de esa pieza.
-"forma": "aro" (pieza en forma de dona, como una corona), "circulo", "ovalo" o null.
+"forma": "aro" (pieza en forma de dona, como una corona), "circulo", "ovalo", "rectangulo" (tiras: bufandas, listones, bandas) o null.
 "completar": false si la pieza va tal cual se ve (no está tapada por nada: cuernos, estrellas, galletas, adornos); "recto" si lo tapado se cierra con una línea recta (un gorro tapado por su orilla); si no, no lo pongas.
 "partes": true cuando la pieza es de varios pedazos de colores distintos (bufanda de parches), así cada punto se recorta y se juntan.
 "por_color": true sólo para piezas grandes de un solo color hechas de muchas partes (una corona de hojas), con "zona":[x0,y0,x1,y1] en porcentaje.
@@ -673,19 +673,24 @@ async function despieceSAM(res){
   busy('Cargando el recortador de siluetas (la primera vez tarda)…');await samLoad();
   const im=st.img,sc=Math.min(1,1100/Math.max(im.naturalWidth,im.naturalHeight)),W=Math.round(im.naturalWidth*sc),H=Math.round(im.naturalHeight*sc);
   const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');x.drawImage(im,0,0,W,H);const rgba=x.getImageData(0,0,W,H).data;
+  // fondo liso (pared/mesa clara) pegado a la orilla de la foto: ninguna pieza se lo puede llevar
+  const BG=new Uint8Array(W*H);{const isB=i=>{const r=rgba[i*4],g=rgba[i*4+1],b=rgba[i*4+2],mx=Math.max(r,g,b),mn=Math.min(r,g,b);return mn>165&&mx-mn<34};const seen=new Uint8Array(W*H);
+    for(let s0=0;s0<W*H;s0++){if(seen[s0]||!isB(s0))continue;const comp=[s0],q=[s0];seen[s0]=1;let edge=false;while(q.length){const i=q.pop(),X=i%W,Y=(i/W)|0;if(X===0||Y===0||X===W-1||Y===H-1)edge=true;for(const j of [X>0?i-1:-1,X<W-1?i+1:-1,Y>0?i-W:-1,Y<H-1?i+W:-1])if(j>=0&&!seen[j]&&isB(j)){seen[j]=1;q.push(j);comp.push(j)}}
+      if(edge||comp.length>W*H*.005)for(const i of comp)BG[i]=1}}
   busy('Viendo la foto…');const E=await samEmbed(im);const N=W*H,lab=new Int16Array(N).fill(-1),raws=[],info=[];const P=a=>(a||[]).filter(v=>Array.isArray(v)&&v.length===2).map(([px,py])=>[Math.max(0,Math.min(W-1,px*W/100)),Math.max(0,Math.min(H-1,py*H/100))]);
   for(let k=0;k<res.piezas.length;k++){const pc=res.piezas[k];busy(`Recortando piezas… ${k+1} de ${res.piezas.length}`);await tick();const pos=P(pc.puntos);if(!pos.length){raws.push(new Uint8Array(N));info.push(null);continue}
     let m;if(pc.por_color){const z=Array.isArray(pc.zona)&&pc.zona.length===4?pc.zona.map((v,i)=>v*(i%2?H:W)/100):null;m=colorMask(rgba,W,H,pos,z)}
     else if(pc.partes){m=new Uint8Array(N);for(const pt of pos){const mm=await samSeg(E,W,H,[pt],P(pc.no));for(let i=0;i<N;i++)if(mm[i])m[i]=1}}
     else m=await samSeg(E,W,H,pos,P(pc.no));
     if(Array.isArray(pc.caja)&&pc.caja.length===4&&pc.caja.every(v=>isFinite(+v))){// la IA dice dónde está la pieza: no dejar que el recorte se salga
-      const pad=2.5,[a0,b0,a1,b1]=pc.caja.map(Number),X0=Math.max(0,(Math.min(a0,a1)-pad)*W/100|0),Y0=Math.max(0,(Math.min(b0,b1)-pad)*H/100|0),X1=Math.min(W-1,Math.ceil((Math.max(a0,a1)+pad)*W/100)),Y1=Math.min(H-1,Math.ceil((Math.max(b0,b1)+pad)*H/100));
+      const [a0,b0,a1,b1]=pc.caja.map(Number),pad=Math.min(2.5,.12*Math.min(Math.abs(a1-a0),Math.abs(b1-b0))),X0=Math.max(0,(Math.min(a0,a1)-pad)*W/100|0),Y0=Math.max(0,(Math.min(b0,b1)-pad)*H/100|0),X1=Math.min(W-1,Math.ceil((Math.max(a0,a1)+pad)*W/100)),Y1=Math.min(H-1,Math.ceil((Math.max(b0,b1)+pad)*H/100));
       let n=0;for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=y*W+x;if(m[i]){if(x<X0||x>X1||y<Y0||y>Y1)m[i]=0;else n++}}
       const boxA=(X1-X0)*(Y1-Y0);if(n<boxA*.2){const cm=colorMask(rgba,W,H,pos,[X0,Y0,X1,Y1]);let n2=0;for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=y*W+x;if(cm[i]&&(x<X0||x>X1||y<Y0||y>Y1))cm[i]=0;n2+=cm[i]}
         if(n2>n){m=cm;n=n2}if(n<boxA*.2){m=new Uint8Array(N);const cx=(X0+X1)/2,cy=(Y0+Y1)/2,rx=(X1-X0)/2-pad*W/100,ry=(Y1-Y0)/2-pad*H/100;for(let y=Y0;y<=Y1;y++)for(let x=X0;x<=X1;x++)if(((x-cx)/rx)**2+((y-cy)/ry)**2<=1)m[y*W+x]=1}}}
+    {let nb=0,nt=0;for(let i=0;i<N;i++)if(m[i]){nt++;if(BG[i])nb++}if(nb<nt*.9)for(let i=0;i<N;i++)if(BG[i])m[i]=0}
     m=limpiaMask(m,W,H);
     raws.push(m);for(let i=0;i<N;i++)if(m[i])lab[i]=k;
-    info.push({nombre:fixText(String(pc.nombre||'Pieza')).slice(0,60),cant:Math.max(1,Math.min(200,Math.round(+pc.cantidad)||1)),color:pal().some(p=>p.n===pc.color)?pc.color:String(pc.color||''),nota:String(pc.nota||'').slice(0,60),forma:['aro','circulo','ovalo'].includes(pc.forma)?pc.forma:null,completar:pc.completar===false?false:pc.completar==='recto'?'recto':undefined,rep:pc.repetida===true})}
+    info.push({nombre:fixText(String(pc.nombre||'Pieza')).slice(0,60),cant:Math.max(1,Math.min(200,Math.round(+pc.cantidad)||1)),color:pal().some(p=>p.n===pc.color)?pc.color:String(pc.color||''),nota:String(pc.nota||'').slice(0,60),forma:['aro','circulo','ovalo','rectangulo'].includes(pc.forma)?pc.forma:null,completar:pc.completar===false?false:pc.completar==='recto'?'recto':undefined,rep:pc.repetida===true})}
   for(let k=0;k<info.length;k++){if(!info[k])continue;const a=raws[k];info[k].encima=[];for(let j=k+1;j<info.length;j++){if(!info[j])continue;let inter=0,aj=0;const b=raws[j];for(let i=0;i<N;i++){if(b[i]){aj++;if(a[i])inter++}}if(aj&&inter/aj>.3)info[k].encima.push(j)}}
   // piezas vacías fuera
   const keep=info.map((v,k)=>v?k:-1).filter(k=>k>=0),remap=new Map(keep.map((k,i)=>[k,i]));const lab2=new Int16Array(N);for(let i=0;i<N;i++)lab2[i]=lab[i]<0?-1:(remap.has(lab[i])?remap.get(lab[i]):-1);
@@ -766,6 +771,18 @@ function shapeOf(p){const {W,lab:pix}=st;
      if(comp.length>bw*bh*.02&&bg>comp.length*.35)for(const j of comp)F[j]=0}}
   const realOf=L=>L.map(([x,y])=>{let own=false,ok=true;for(const [dx,dy] of [[0,0],[-1,0],[0,-1],[-1,-1]]){const xx=x+dx,yy=y+dy,X=xx+x0,Y=yy+y0;const inF=xx>=0&&yy>=0&&xx<bw&&yy<bh&&F[yy*bw+xx];
       if(inF){if(pix[Y*W+X]===p.id)own=true}else if(X>=0&&Y>=0&&X<W&&Y<st.H){{const q=pix[Y*W+X];if(isFront(q)||(p.completar==='recto'&&st.pcs[q]&&!st.pcs[q].fondo&&q!==p.id))ok=false}}}return own&&ok});
+  if(p.forma==='rectangulo'){// tira: rectángulo orientado que cubre la pieza (bufandas, listones, bandas)
+    const encS=new Set([p.id]);const F=new Uint8Array(bw*bh);for(let y=0;y<bh;y++)for(let x=0;x<bw;x++)if(encS.has(pix[(y+y0)*W+x+x0]))F[y*bw+x]=1;
+    let n=0,mx=0,my=0;for(let y=0;y<bh;y++)for(let x=0;x<bw;x++)if(F[y*bw+x]){n++;mx+=x;my+=y}
+    if(n>30){mx/=n;my/=n;let sxx=0,syy=0,sxy=0;for(let y=0;y<bh;y++)for(let x=0;x<bw;x++)if(F[y*bw+x]){const dx=x-mx,dy=y-my;sxx+=dx*dx;syy+=dy*dy;sxy+=dx*dy}
+      const th=.5*Math.atan2(2*sxy,sxx-syy),c=Math.cos(th),sn=Math.sin(th),U=[],V=[];for(let y=0;y<bh;y++)for(let x=0;x<bw;x++)if(F[y*bw+x]){const dx=x+.5-mx,dy=y+.5-my;U.push(dx*c+dy*sn);V.push(-dx*sn+dy*c)}
+      U.sort((a,b)=>a-b);V.sort((a,b)=>a-b);const q=(A,f)=>A[Math.min(A.length-1,Math.max(0,Math.round(f*(A.length-1))))],u0=q(U,.015),u1=q(U,.985),v0=q(V,.015),v1=q(V,.985),rr=Math.min(u1-u0,v1-v0)*.08,pts=[];
+      const P=(u,v)=>[mx+u*c-v*sn+x0,my+u*sn+v*c+y0];const corners=[[u1-rr,v1-rr,0],[u0+rr,v1-rr,Math.PI/2],[u0+rr,v0+rr,Math.PI],[u1-rr,v0+rr,1.5*Math.PI]];
+      for(const [cu,cv,a0] of corners)for(let i=0;i<=6;i++){const a=a0+i/6*Math.PI/2;pts.push(P(cu+rr*Math.cos(a),cv+rr*Math.sin(a)))}
+      const ex=[1e9,1e9,-1e9,-1e9];for(const [x,y] of pts){ex[0]=Math.min(ex[0],Math.floor(x));ex[1]=Math.min(ex[1],Math.floor(y));ex[2]=Math.max(ex[2],Math.ceil(x));ex[3]=Math.max(ex[3],Math.ceil(y))}
+      const nx0=ex[0],ny0=ex[1],nbw=ex[2]-nx0+1,nbh=ex[3]-ny0+1,F2=new Uint8Array(nbw*nbh),lp=pts.map(([x,y])=>[x-nx0,y-ny0]);
+      for(let y=0;y<nbh;y++){const xs=[];for(let i=0;i<lp.length;i++){const [ax,ay]=lp[i],[bx,by]=lp[(i+1)%lp.length];if((ay<=y+.5)!==(by<=y+.5))xs.push(ax+(y+.5-ay)/(by-ay)*(bx-ax))}xs.sort((a,b)=>a-b);for(let k=0;k+1<xs.length;k+=2)for(let x=Math.max(0,Math.ceil(xs[k]-.5));x<=Math.min(nbw-1,Math.floor(xs[k+1]-.5));x++)F2[y*nbw+x]=1}
+      return{x0:nx0,y0:ny0,bw:nbw,bh:nbh,F:F2,poly:[lp],pid:p.id}}}
   if(p.forma){const lp=chains(bw,bh,(x,y)=>F[y*bw+x]?1:-1,0,0,true,true).filter(c=>c.closed&&c.pts.length>20);const polys=[];
     const box=L=>{let a=1e9,b=1e9,c=-1e9,d=-1e9;for(const [x,y] of L.pts){a=Math.min(a,x);b=Math.min(b,y);c=Math.max(c,x);d=Math.max(d,y)}return[a,b,c,d,(c-a)*(d-b)]};
     const ell=(L,circ)=>{const rl=realOf(L.pts),pts=L.pts.filter((_,i)=>rl[i]);let e=fitConic(pts.length>=12?pts:L.pts);if(!e)return null;if(circ){const r=(e.a+e.b)/2;e={...e,a:r,b:r}}const m=Math.round(Math.max(e.a,e.b)*2);const q=[];for(let i=0;i<m;i++)q.push(ellPt(e,i/m*2*Math.PI).map((v,k)=>v+(k?y0:x0)));return q};
@@ -810,7 +827,7 @@ class Pk{constructor(w){this.w=w;this.rows=[];this.core=[];this.cnt=[];this.top=
   fits(c,x,y){for(let k=0;k<c.xs.length;k++){const r=this.rows[y+c.ys[k]];if(r&&r[x+c.xs[k]])return false}return true}
   find(c){if(c.cw>this.w)return null;for(let y=this.top;y<this.top+20000;y++)for(let x=0;x<=this.w-c.cw;x++)if(this.fits(c,x,y))return[x,y];return null}
   mark(c,x,y){for(let k=0;k<c.kx.length;k++){const j=y+c.ky[k],r=this.core[j]||(this.core[j]=new Uint8Array(this.w));if(r[x+c.kx[k]])this.overlap++;r[x+c.kx[k]]=1}for(let k=0;k<c.ax.length;k++){const j=y+c.ay[k];const r=this.rows[j]||(this.rows[j]=new Uint8Array(this.w));if(!r[x+c.ax[k]]){r[x+c.ax[k]]=1;this.cnt[j]=(this.cnt[j]||0)+1}}this.H=Math.max(this.H,y+c.ch);while((this.cnt[this.top]||0)>=this.w)this.top++}}
-function pieceLabel(p,r,k){const txt=label(p);const size=Math.min(13,Math.max(3.2,r*.34))*k;const lines=wrap(txt,size,Math.max(r*1.95,22));
+function pieceLabel(p,r,k){const txt=label(p);const size=Math.min(16,Math.max(3.4,r*.38))*k;const lines=wrap(txt,size,Math.max(r*1.95,22));
   if(r<5||lines.length*size*1.15>r*2.7)return{out:true};return{size,lines}}
 function labelItems(p,x,y,r,k,it){const L=pieceLabel(p,r,k);if(L.out)return false;if(TR)TR.labeled.add(p.id);
   L.lines.forEach((l,j)=>it.push({t:'text',x,y:y+(j-(L.lines.length-1)/2)*L.size*1.15+L.size*.35,s:L.size,txt:l,a:'middle',b:1,c:[120,128,120]}));return true}
@@ -840,7 +857,9 @@ function layoutStrip(){
   const s=mmPerPx(),[fx,fy,fx1,fy1]=st.fb,FW=(fx1-fx)*s,FH=(fy1-fy)*s,aw=PLOT-2*MG,cwid=Math.floor(aw/RES);
   const lw=+$('#oLinea').value,k=+$('#oTexto').value,num=$('#mNum').value.trim(),nom=$('#mNom').value.trim(),nm=num?'#'+num:'';
   const modo='piezas',aviso='';
-  const pk=new Pk(cwid),placed=[],warn=[];TR={drawn:new Set(),labeled:new Set(),sizeErr:0};
+  const pk=new Pk(cwid),placed=[],warn=[];
+  const preMark=(x,y,w,h)=>{for(let j=Math.max(0,Math.floor(y/RES));j<Math.ceil((y+h)/RES);j++){const rr=pk.rows[j]||(pk.rows[j]=new Uint8Array(pk.w));for(let i=Math.max(0,Math.floor(x/RES));i<Math.min(pk.w,Math.ceil((x+w)/RES));i++)if(!rr[i]){rr[i]=1;pk.cnt[j]=(pk.cnt[j]||0)+1}}};TR={drawn:new Set(),labeled:new Set(),sizeErr:0};
+  {const NS=Math.min(36,150/(Math.max(4,nm.length)*.72)),wC=Math.max(Math.max(4,nm.length)*NS*.72,72)+4;preMark(0,0,wC,NS+50);preMark(aw-wC,0,wC,NS+50);preMark(aw/2-130,0,260,28)}
   const vis=st.pcs.filter(p=>!p.dead&&!p.fondo&&!p.linea);
   for(const p of vis){p._lbl=null;p._dup=null}absorbMap();
   for(const p of vis)if(p.rep){const o=vis.find(q=>!q.rep&&q.name===p.name&&q.color===p.color);if(o)p._dup=o}
@@ -876,13 +895,13 @@ function layoutStrip(){
       for(const p of vis){if(p.lr<0)continue;labelItems(p,(p.lx-fx)*s+ox,(p.ly-fy)*s+oy,p.lr*s,k,body)}continue}
     const n0=body.length,T=drawShape(pl.S,s,ox,oy,pl.rot,lw,body);if(body.length>n0)TR.drawn.add(pl.p.id);
     {let a=1e9,b=-1e9,c=1e9,d=-1e9;for(let q=n0;q<body.length;q++)for(const [x,y] of body[q].pts){a=Math.min(a,x);b=Math.max(b,x);c=Math.min(c,y);d=Math.max(d,y)}const ew=(pl.rot?pl.S.bh:pl.S.bw)*s,eh=(pl.rot?pl.S.bw:pl.S.bh)*s;TR.sizeErr=Math.max(TR.sizeErr,Math.abs(b-a-ew),Math.abs(d-c-eh))}const d=pl.d;if(pl.txt){TR.labeled.add(pl.p.id);const cx=ox+pl.S.bw*s/2,y0=oy+pl.S.bh*s+pl.txt.ts*1.1;pl.txt.ln.forEach((l,j)=>body.push({t:'text',x:cx,y:y0+j*pl.txt.ts*1.2,s:pl.txt.ts,txt:l,a:'middle',b:1,c:[120,128,120]}))}else{const [x,y]=T(d.x,d.y);labelItems(pl.p,x,y,d.r*s,k,body)}}
-  // encabezado al estilo Gaby's: marca grande al centro, número grande en las esquinas con el logo
-  const head=[],TS=Math.min(30,aw/(set.marca.length*.62)),NS=26;
-  head.push({t:'text',x:PLOT/2,y:MG+TS*.85,s:TS,txt:set.marca,a:'middle',b:1,c:GC},{t:'text',x:MG,y:MG+TS+NS*.95,s:NS,txt:nm,a:'start',b:1,c:GC},{t:'text',x:PLOT-MG,y:MG+TS+NS*.95,s:NS,txt:nm,a:'end',b:1,c:GC},
-    {t:'img',x:MG+6,y:MG+TS+NS+4,w:52,h:36,src:logo,o:.95},{t:'img',x:PLOT-MG-58,y:MG+TS+NS+4,w:52,h:36,src:logo,o:.95},
-    {t:'text',x:PLOT/2,y:MG+TS+13,s:11,txt:'DISEÑADO POR: GABY SOBRÓN',a:'middle',c:LC},{t:'text',x:PLOT/2,y:MG+TS+26,s:11,txt:'CON APOYO DE LA IA',a:'middle',c:LC},
-    {t:'text',x:PLOT/2,y:MG+TS+41,s:12,txt:nom||'',a:'middle',b:1,c:LC});
-  const top=MG+TS+NS+44,foot=46;
+  // encabezado al estilo Gaby's: marca grande arriba; número y logo en las esquinas (las piezas se acomodan entre ellos)
+  const head=[],TS=Math.min(28,aw/(set.marca.length*.8)),NS=Math.min(36,150/(Math.max(4,nm.length)*.72)),nmW=Math.max(4,nm.length)*NS*.72;
+  head.push({t:'text',x:PLOT/2,y:MG+TS*.8,s:TS,txt:set.marca,a:'middle',b:1,c:GC});
+  const top=MG+TS+6,cornerH=NS+50;
+  head.push({t:'text',x:MG,y:top+NS*.78,s:NS,txt:nm,a:'start',b:1,c:GC},{t:'text',x:PLOT-MG,y:top+NS*.78,s:NS,txt:nm,a:'end',b:1,c:GC},
+    {t:'img',x:MG+8,y:top+NS+4,w:62,h:43,src:logo,o:.95},{t:'img',x:PLOT-MG-70,y:top+NS+4,w:62,h:43,src:logo,o:.95},{t:'text',x:PLOT/2,y:top+10,s:11,txt:'DISEÑADO POR: GABY SOBRÓN',a:'middle',c:LC},{t:'text',x:PLOT/2,y:top+23,s:11,txt:'CON APOYO DE LA IA',a:'middle',c:LC});
+  const foot=46;
   const nestH=pk.H*RES,H=Math.ceil(top+nestH+foot);
   const items=[...head];
   for(const i of body.concat(blocks)){if(i.t==='poly')items.push({...i,pts:i.pts.map(([a,b])=>[a,b+top])});else items.push({...i,y:i.y+top})}
@@ -913,11 +932,11 @@ $('#oMat').addEventListener('change',buildMolde);$('#oIns').addEventListener('ch
 $('#oMatAuto').addEventListener('click',()=>{st.matEdit=false;buildMolde()});
 
 /* ---------- Render SVG ---------- */
-let clipN=0;const F="'American Typewriter','Courier New',Courier,monospace";
+let clipN=0;const F="Cutive,'American Typewriter','Courier New',serif";
 function svgItems(items){return items.map(i=>{
   if(i.t==='poly')return`<path d="M${i.pts.map(p=>p[0].toFixed(2)+' '+p[1].toFixed(2)).join('L')}${i.closed?'Z':''}" fill="none" stroke="#555" stroke-width="${i.w}" stroke-linejoin="round" stroke-linecap="round"${i.dash?' stroke-dasharray="2 1.5" opacity=".5"':''}/>`;
   if(i.t==='circ')return`<circle cx="${i.x.toFixed(2)}" cy="${i.y.toFixed(2)}" r="${i.r.toFixed(2)}" fill="#fff" stroke="#111" stroke-width=".2"/>`;
-  if(i.t==='text')return`<text x="${i.x.toFixed(2)}" y="${i.y.toFixed(2)}" font-size="${i.s.toFixed(2)}" text-anchor="${i.a}" font-family="${F}"${i.b?' font-weight="700"':''} fill="${i.c?'rgb('+i.c.join(',')+')':'#111'}"${i.o?` opacity="${i.o}"`:''}${i.rot?` transform="rotate(${i.rot} ${i.x.toFixed(2)} ${i.y.toFixed(2)})"`:''}>${esc(i.txt)}</text>`;
+  if(i.t==='text')return`<text x="${i.x.toFixed(2)}" y="${i.y.toFixed(2)}" font-size="${i.s.toFixed(2)}" text-anchor="${i.a}" font-family="${F}"${i.b?` stroke="${i.c?'rgb('+i.c.join(',')+')':'#111'}" stroke-width="${(i.s*.035).toFixed(2)}"`:''} fill="${i.c?'rgb('+i.c.join(',')+')':'#111'}"${i.o?` opacity="${i.o}"`:''}${i.rot?` transform="rotate(${i.rot} ${i.x.toFixed(2)} ${i.y.toFixed(2)})"`:''}>${esc(i.txt)}</text>`;
   if(i.t==='img')return`<image href="${esc(i.src)}" x="${i.x}" y="${i.y}" width="${i.w}" height="${i.h}" opacity="${i.o}" preserveAspectRatio="xMidYMid meet"/>`;
   if(i.t==='clip'){const id='k'+(++clipN);return`<clipPath id="${id}"><rect x="${i.x}" y="${i.y}" width="${i.w}" height="${i.h}"/></clipPath><g clip-path="url(#${id})">${svgItems(i.items)}</g>`}
   return''}).join('')}
@@ -928,10 +947,11 @@ function loadPdfLib(){return window.jspdf?Promise.resolve():new Promise((ok,no)=
 function pdfItems(d,items){for(const i of items){
   if(i.t==='poly'){d.setLineWidth(i.w);d.setDrawColor(85);d.setLineDashPattern(i.dash?[2,1.5]:[],0);d.moveTo(i.pts[0][0],i.pts[0][1]);for(let k=1;k<i.pts.length;k++)d.lineTo(i.pts[k][0],i.pts[k][1]);if(i.closed)d.close();d.stroke()}
   else if(i.t==='circ'){d.setLineDashPattern([],0);d.setLineWidth(.2);d.setFillColor(255);d.circle(i.x,i.y,i.r,'FD')}
-  else if(i.t==='text'){d.setFont('courier',i.b?'bold':'normal');d.setFontSize(i.s/0.3528);if(i.c)d.setTextColor(i.c[0],i.c[1],i.c[2]);else d.setTextColor(17);if(i.o)d.setGState(new d.GState({opacity:i.o}));d.text(String(i.txt).replace(/[→↓]/g,m=>m==='→'?'>':'v'),i.x,i.y,{align:i.a==='middle'?'center':i.a==='end'?'right':'left',angle:i.rot?-i.rot:0});if(i.o)d.setGState(new d.GState({opacity:1}))}
+  else if(i.t==='text'){if(CUTIVE)d.setFont('Cutive','normal');else d.setFont('courier',i.b?'bold':'normal');d.setFontSize(i.s/0.3528);if(i.c){d.setTextColor(i.c[0],i.c[1],i.c[2]);d.setDrawColor(i.c[0],i.c[1],i.c[2])}else{d.setTextColor(17);d.setDrawColor(17)}d.setLineDashPattern([],0);d.setLineWidth(i.s*.035);if(i.o)d.setGState(new d.GState({opacity:i.o}));d.text(String(i.txt).replace(/[→↓]/g,m=>m==='→'?'>':'v'),i.x,i.y,{align:i.a==='middle'?'center':i.a==='end'?'right':'left',angle:i.rot?-i.rot:0,renderingMode:CUTIVE&&i.b?'fillThenStroke':'fill'});if(i.o)d.setGState(new d.GState({opacity:1}))}
   else if(i.t==='img'){try{d.setGState(new d.GState({opacity:i.o}));d.addImage(i.src,i.x,i.y,i.w,i.h);d.setGState(new d.GState({opacity:1}))}catch(e){}}
   else if(i.t==='clip'){d.saveGraphicsState();d.rect(i.x,i.y,i.w,i.h,null);d.clip();d.discardPath();pdfItems(d,i.items);d.restoreGraphicsState()}}}
-async function makePdf(pages){await loadPdfLib();const {jsPDF}=window.jspdf;let d=null;for(const p of pages){const o=p.w>p.h?'l':'p';if(!d)d=new jsPDF({unit:'mm',format:[p.w,p.h],orientation:o});else d.addPage([p.w,p.h],o);pdfItems(d,p.items)}return d.output('blob')}
+let CUTIVE=false,_cutB64=null;async function cutiveB64(){if(_cutB64)return _cutB64;try{const b=await (await fetch('fonts/Cutive-Regular.ttf')).arrayBuffer();let s='';const u=new Uint8Array(b);for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode.apply(null,u.subarray(i,i+8192));_cutB64=btoa(s)}catch(e){_cutB64=null}return _cutB64}
+async function makePdf(pages){await loadPdfLib();const {jsPDF}=window.jspdf;const fb=await cutiveB64();let d=null;for(const p of pages){const o=p.w>p.h?'l':'p';if(!d){d=new jsPDF({unit:'mm',format:[p.w,p.h],orientation:o});CUTIVE=false;if(fb)try{d.addFileToVFS('Cutive.ttf',fb);d.addFont('Cutive.ttf','Cutive','normal');CUTIVE=true}catch(e){}}else d.addPage([p.w,p.h],o);pdfItems(d,p.items)}return d.output('blob')}
 
 /* ---------- Descargas ---------- */
 const fname=ext=>`Molde ${($('#mNum').value||'nuevo').trim()} ${($('#mNom').value||'').trim()}`.trim().replace(/[^\p{L}\p{N} ._-]/gu,'').slice(0,80)+ext;
