@@ -692,6 +692,9 @@ async function despieceSAM(res){
     raws.push(m);for(let i=0;i<N;i++)if(m[i])lab[i]=k;
     info.push({nombre:fixText(String(pc.nombre||'Pieza')).slice(0,60),cant:Math.max(1,Math.min(200,Math.round(+pc.cantidad)||1)),color:pal().some(p=>p.n===pc.color)?pc.color:String(pc.color||''),nota:String(pc.nota||'').slice(0,60),forma:['aro','circulo','ovalo','rectangulo'].includes(pc.forma)?pc.forma:null,completar:pc.completar===false?false:pc.completar==='recto'?'recto':undefined,rep:pc.repetida===true})}
   for(let k=0;k<info.length;k++){if(!info[k])continue;const a=raws[k];info[k].encima=[];for(let j=k+1;j<info.length;j++){if(!info[j])continue;let inter=0,aj=0;const b=raws[j];for(let i=0;i<N;i++){if(b[i]){aj++;if(a[i])inter++}}if(aj&&inter/aj>.3)info[k].encima.push(j)}}
+  {// lo que se lista después y toca a una pieza va encima de ella (la lista va de atrás hacia adelante)
+    const cnt=new Map();for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=y*W+x,a=lab[i];if(a<0)continue;for(const j of [x<W-1?i+1:-1,y<H-1?i+W:-1]){if(j<0)continue;const b=lab[j];if(b<0||b===a)continue;const key=Math.min(a,b)*4096+Math.max(a,b);cnt.set(key,(cnt.get(key)||0)+1)}}
+    for(const [key,c] of cnt){const k=Math.floor(key/4096),j=key%4096;if(c<12||!info[k]||!info[j])continue;const P=info[k];if(P.completar===false||P.forma==='aro'||P.forma==='rectangulo'||info[j].rep)continue;if(!P.encima.includes(j))P.encima.push(j)}}
   // piezas vacías fuera
   const keep=info.map((v,k)=>v?k:-1).filter(k=>k>=0),remap=new Map(keep.map((k,i)=>[k,i]));const lab2=new Int16Array(N);for(let i=0;i<N;i++)lab2[i]=lab[i]<0?-1:(remap.has(lab[i])?remap.get(lab[i]):-1);
   const info2=keep.map(k=>({...info[k],encima:info[k].encima.filter(j=>remap.has(j)).map(j=>remap.get(j))}));
@@ -741,7 +744,9 @@ function completeLoop(raw,isReal,sg,recto){
   // raw: contorno en píxeles; isReal: si ese tramo es orilla propia de la pieza (no de lo que la tapa)
   let q=resample(raw,true,1);const fl=q.map(pt=>{let bi=0,bd=1e9;return pt}),n0=raw.length;
   const flags=[];{let j=0;for(const pt of q){let bd=1e9,bi=j;for(let k=-3;k<=40;k++){const t=((j+k)%n0+n0)%n0,d=(raw[t][0]-pt[0])**2+(raw[t][1]-pt[1])**2;if(d<bd){bd=d;bi=t}}j=bi;flags.push(isReal[bi])}}
-  q=gauss(q,true,sg);{const s0=flags.findIndex(f=>f);if(s0>0){q=q.slice(s0).concat(q.slice(0,s0));const f2=flags.slice(s0).concat(flags.slice(0,s0));flags.length=0;flags.push(...f2)}}const n=q.length;const real=q.filter((_,i)=>flags[i]);if(real.length<n*.06||real.length===n)return null;
+  q=gauss(q,true,sg);{const s0=flags.findIndex(f=>f);if(s0>0){q=q.slice(s0).concat(q.slice(0,s0));const f2=flags.slice(s0).concat(flags.slice(0,s0));flags.length=0;flags.push(...f2)}}const n=q.length;{// pedacitos sueltos de orilla "real" entre partes tapadas hacen bultos: se tratan como tapados
+    const minL=Math.max(14,n*.025);let k0=flags.findIndex(f=>!f);if(k0>=0){for(let k=0;k<n;k++){const i=(k0+k)%n;if(flags[i]&&!flags[(i-1+n)%n]){let e=i,L=0;while(flags[e%n]&&L<n){e++;L++}if(L<minL)for(let t=0;t<L;t++)flags[(i+t)%n]=false}}}}
+  const real=q.filter((_,i)=>flags[i]);if(real.length<n*.06||real.length===n)return null;
   // tramos tapados
   const runs=[];let st0=flags.findIndex(f=>f);if(st0<0)return null;for(let k=0;k<n;k++){const i=(st0+k)%n;if(!flags[i]&&(k===0||flags[(i-1+n)%n])){let e=i;while(!flags[(e+1)%n])e=(e+1)%n;runs.push([i,e])}}
   let e=recto?null:fitConic(real);if(e){const errs=real.map(pt=>ellErr(e,pt)).sort((a,b)=>a-b);if(errs[Math.floor(errs.length*.8)]>.09)e=null}
