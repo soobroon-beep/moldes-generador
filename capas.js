@@ -30,11 +30,28 @@ function piezaDeCapas(id, loops, rellenar) {
     poly:loops.map(loop=>loop.map(([x,y])=>[x-x0,y-y0]))};
 }
 
-// Coeficientes ajustados con 339 contornos de papel, por ángulo entre tangentes.
-function tensionDeCorte(entrada,salida) {
-  const coseno=(entrada[0]*salida[0]+entrada[1]*salida[1])/
-    (Math.hypot(...entrada)*Math.hypot(...salida)||1);
-  return [.34,.37,.31,.32][Math.max(0,Math.min(3,Math.floor((coseno+1)*2)))];
+// Longitudes de los dos controles de Bézier relativas a la cuerda.
+// Ajuste robusto sobre 23 355 tramos ocultos de 339 contornos de taller.
+const longitudesCurva=[
+  [0.554, 0.554], [0.584, 0.584], [0.451, 0.603], [0.434, 0.523], [0.51, 0.477], [0.272, 0.409],
+  [0.514, 0.331], [0.268, 0.305], [0.362, 0.255], [0.265, 0.244], [0.218, 0.213], [0.188, 0.218],
+  [0.603, 0.451], [0.523, 0.434], [0.509, 0.509], [0.566, 0.566], [0.479, 0.405], [0.47, 0.424],
+  [0.492, 0.39], [0.485, 0.336], [0.395, 0.326], [0.211, 0.24], [0.202, 0.206], [0.17, 0.199],
+  [0.477, 0.51], [0.409, 0.272], [0.405, 0.479], [0.424, 0.47], [0.397, 0.397], [0.443, 0.443],
+  [0.414, 0.367], [0.449, 0.341], [0.366, 0.336], [0.311, 0.301], [0.274, 0.259], [0.25, 0.234],
+  [0.331, 0.514], [0.305, 0.268], [0.39, 0.492], [0.336, 0.485], [0.367, 0.414], [0.341, 0.449],
+  [0.343, 0.343], [0.438, 0.438], [0.342, 0.315], [0.368, 0.345], [0.306, 0.295], [0.307, 0.3],
+  [0.255, 0.362], [0.244, 0.265], [0.326, 0.395], [0.24, 0.211], [0.336, 0.366], [0.301, 0.311],
+  [0.315, 0.342], [0.345, 0.368], [0.327, 0.327], [0.349, 0.349], [0.328, 0.328], [0.325, 0.32],
+  [0.213, 0.218], [0.218, 0.188], [0.206, 0.202], [0.199, 0.17], [0.259, 0.274], [0.234, 0.25],
+  [0.295, 0.306], [0.3, 0.307], [0.328, 0.328], [0.32, 0.325], [0.33, 0.33], [0.334, 0.334]
+];
+function controlesDeCorte(entrada,salida,cuerda) {
+  const coseno=(a,b)=>(a[0]*b[0]+a[1]*b[1])/(Math.hypot(...a)*Math.hypot(...b)||1);
+  const grupo=x=>[0,.45,.75,.92,.98].filter(limite=>x>limite).length;
+  const a=coseno(entrada,cuerda),b=coseno(salida,cuerda);
+  const mismoLado=coseno(entrada,salida)>a*b;
+  return longitudesCurva[(grupo(a)*6+grupo(b))*2+Number(mismoLado)];
 }
 
 // Familia de cortineros de frente. Ajustar cada figura a su propio pico y a sus patas.
@@ -90,9 +107,15 @@ function patronesPareja(medidas,W,H,suavizar) {
       piezas.push({nombre:nombre+' '+(index+1),color,cant,nota,capas:[borde]});
     };
     const claro=festivo?'Blanco':'Marfil';
-    agregar('Cuerpo','Negro',2,-72,19,144,148,[[.25,0],[.75,0],[1,.44],[1,1],[.5,1],[0,1],[0,.42]]);
-    agregar('Pancita',claro,1,-53,27,106,133);
-    agregar('Cabeza','Negro',festivo?1:2,-74,-99,148,137);
+    const cuerpo=festivo?[[.25,0],[.75,0],[1,.44],[1,1],[.5,1],[0,1],[0,.42]]:
+      [[.23,0],[.77,0],[.95,.46],[.94,.72],[1.08,.69],[1,.88],[.83,.89],
+        [.73,1],[.22,1],[.03,.82],[.05,.4]].map(([x,y])=>[index?x:1-x,y]);
+    const panza=festivo?ovalo:[[.2,0],[.78,0],[1,.53],[1,.93],[.76,1],[.25,1],[0,.93],[0,.47]];
+    const cabeza=festivo?ovalo:[[.06,.55],[.08,.27],[.21,.03],[.54,-.04],[.86,.09],
+      [.95,.35],[.94,.58],[1.04,.67],[.92,.94],[.52,1.04],[.06,.91],[-.03,.66]];
+    agregar('Cuerpo','Negro',2,-72,19,144,148,cuerpo);
+    agregar('Pancita',claro,1,-53,27,106,133,panza);
+    agregar('Cabeza','Negro',festivo?1:2,-74,-99,148,137,cabeza);
     agregar('Cara',claro,1,-63,-65,126,99,cara);
     for(const dir of [-1,1]){
       const ladoOjo=dir<0?'izq.':'der.';
@@ -104,7 +127,8 @@ function patronesPareja(medidas,W,H,suavizar) {
       agregar('Ceja '+ladoOjo,'Negro',1,x-8,-49,16,7,banda);
       const espejo=perfil=>dir<0?perfil:perfil.map(([x,y])=>[1-x,y]);
       agregar('Patita '+ladoOjo,'Amarillo girasol',2,dir*36-25,157,50,21,espejo(pie));
-      agregar('Alita '+ladoOjo,'Negro',2,dir*62-24,36,48,78,espejo(ala));
+      const doblada=[[.26,0],[.85,.03],[.48,.48],[1,.55],[1.06,.79],[.72,1],[.14,.92],[-.04,.57]];
+      agregar('Alita '+ladoOjo,'Negro',2,dir*62-24,36,48,78,espejo(dir===lado?doblada:ala));
     }
     const pico=[[0,.45],[.32,0],[.64,0],[1,.45],[.57,1],[.41,1]];
     agregar('Pico','Amarillo girasol',2,festivo?-19:-43,-15,festivo?38:86,32,pico);
@@ -132,9 +156,21 @@ function patronesPareja(medidas,W,H,suavizar) {
     }
     const regalo=festivo?(index?'Rojo':'Verde bandera'):(index?'Azul':'Rosa');
     const liston=index?'Rojo':festivo?'Verde bandera':'Amarillo';
-    agregar('Regalo',regalo,2,-36,90,72,48,caja);
-    agregar('Tapa',festivo?(index?'Verde bandera':'Rojo'):regalo,1,-39,79,78,18,caja);
-    agregar('Listón',liston,2,-8,79,16,59,caja);
+    if(festivo){
+      agregar('Regalo',regalo,2,-36,90,72,48,caja);
+      agregar('Tapa',index?'Verde bandera':'Rojo',1,-39,79,78,18,caja);
+      agregar('Listón',liston,2,-8,79,16,59,caja);
+    }else{
+      const regalo3D=[[0,.12],[.5,0],[1,.12],[1,.85],[.5,1],[0,.85]];
+      const cinta=[[.17,.08],[.5,0],[.83,.08],[.83,.91],[.66,.96],[.66,.17],[.5,.12],[.34,.17],[.34,.96],[.17,.91]];
+      for(const [nombre,color,cantidad,perfil] of [['Regalo',regalo,2,regalo3D],['Adorno de regalo',liston,1,cinta]]){
+        agregar(nombre,color,cantidad,-39,75,78,63,caja);
+        const pieza=piezas.at(-1);
+        const punto=([x,y])=>[(centro+(-39+78*x)*ancho)*W/400,(m.y+(75+63*y)*escala)*H/400];
+        pieza.capas=[perfil.map(punto)];
+        if(nombre==='Regalo')pieza.lineas=[[[0,.12],[.5,.25],[1,.12]],[[.5,.25],[.5,1]],[[0,.4],[.5,.53],[1,.4]],cinta.concat([cinta[0]])].map(linea=>linea.map(punto));
+      }
+    }
     agregar('Moño de regalo',liston,2,-29,56,58,24,lazo);
     agregar('Nudo',liston,1,-7,68,14,12);
     const grupo=piezas.slice(inicio);

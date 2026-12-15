@@ -95,6 +95,8 @@ section.view[hidden]{display:none}
       <label for="familia">Tipo de despiece</label>
       <select id="familia">
         <option value="auto">Automático según la foto</option>
+        <option value="libre">Despiece libre con IA</option>
+        <option value="santa">Cara de Santa con gorro de gala · 27 franjas</option>
         <option value="pareja">Cortineros de dos pingüinos con regalo · plantilla ajustable</option>
       </select>
       <p id="familiaNota" class="muted" hidden>Para dos pingüinos de frente, con los picos y las patas visibles. Ajusta las piezas base a la foto. Revisa colores, cantidades y adornos.</p>
@@ -255,6 +257,8 @@ details.more{margin-top:14px}details.more summary{cursor:pointer;font-weight:700
 <div id="busy"><div id="busyT">Trabajando…</div></div>
 
 <script src="capas.js"></script>
+<script src="gorro.js"></script>
+<script src="referencias.js"></script>
 <script>
 {
 const $=s=>document.querySelector(s);
@@ -296,12 +300,12 @@ $('#goPiezas').addEventListener('click',crear);
 async function esDibujo(){const im=st.img,sc=Math.min(1,300/Math.max(im.naturalWidth,im.naturalHeight)),W=Math.max(8,Math.round(im.naturalWidth*sc)),H=Math.max(8,Math.round(im.naturalHeight*sc)),c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');x.drawImage(im,0,0,W,H);const d=x.getImageData(0,0,W,H).data;let wh=0,dk=0,ch=0,n=W*H;
   for(let i=0;i<n;i++){const v=lab(d[i*4],d[i*4+1],d[i*4+2]);if(v[0]>85)wh++;else if(v[0]<40)dk++;ch+=Math.hypot(v[1],v[2])}return wh>n*.45&&dk>n*.015&&ch/n<7}
 $('#familia').onchange=()=>{$('#familiaNota').hidden=$('#familia').value!=='pareja'};
-function crearPareja(){
-  const medidas=medirPareja(st.img);
-  if(!medidas)return false;
+function crearPlantilla(familia){
+  const medidas=familia==='pareja'?medirPareja(st.img):null;
+  if(familia==='pareja'&&!medidas)return false;
   const scale=950/Math.max(st.img.naturalWidth,st.img.naturalHeight);
   const W=Math.round(st.img.naturalWidth*scale),H=Math.round(st.img.naturalHeight*scale);
-  const piezas=patronesPareja(medidas,W,H,chaikin);
+  const piezas=familia==='santa'?patronSanta(W,H,chaikin):patronesPareja(medidas,W,H,chaikin);
   const lab=new Int16Array(W*H).fill(-1);
   for(const [id,p] of piezas.entries()){
     const S=piezaDeCapas(id,p.capas,fillPolys);
@@ -311,7 +315,7 @@ function crearPareja(){
     }
   }
   cargarPiezas(lab,W,H,piezas);
-  st.plantilla=true;
+  st.plantilla=familia;
   return true;
 }
 async function crear(){
@@ -322,12 +326,9 @@ async function crear(){
   try{
     let det=+$('#sD').value,hecho=false;
     st.plantilla=false;st.pendientes=[];
-    if($('#familia').value==='pareja'){
-      if(!crearPareja()){
-        busy('');return toast('No pude localizar ambos picos y patas. Usa una foto de frente o el despiece automático.');
-      }
-      hecho=true;
-    }
+    const seleccion=$('#familia').value;
+    const familia=seleccion==='auto'?reconocerFamilia(st.img):seleccion;
+    if(familia==='pareja'||familia==='santa')hecho=crearPlantilla(familia);
     if(!hecho&&provider()&&!(await esDibujo())){try{paso('La IA está haciendo el despiece…');const res=await piezasIA();await despieceSAM(res);hecho=true}catch(e){console.warn('despiece IA',e)}}
     if(!hecho){await segment({det});if(provider()){paso('La IA está viendo la figura y nombrando cada pieza…');await nombrar()}}
     paso('Armando el molde a tamaño real…');await tick();buildMolde();
@@ -545,11 +546,11 @@ function merge(a,b){const A=st.pcs[a],B=st.pcs[b];if(!A||!B||A.dead||B.dead)retu
     }
     const loops=chains(st.W,st.H,(x,y)=>mask[y*st.W+x]?1:-1,0,0,false,true).filter(c=>c.closed).map(c=>c.pts);
     if(!loops.length)return;
-    snap();A.capas=loops;A.guias=[];B.dead=true;
+    snap();A.capas=loops;A.guias=[];A.lineas=[];B.dead=true;
     for(let i=0;i<st.lab.length;i++)if(st.lab[i]===b)st.lab[i]=a;
     stats(false);renumber();st.sel=a;st.rev=null;refresh();toast('Piezas unidas');return;
   }
-  snap();const pix=st.lab;for(let i=0;i<pix.length;i++)if(pix[i]===b)pix[i]=a;B.dead=true;A.capas=null;A.guias=[];A.elipse=null;A.forma=null;st.rev=null;if(B.fondo&&!A.fondo){}stats(false);renumber();st.sel=a;refresh();toast('Piezas unidas')}
+  snap();const pix=st.lab;for(let i=0;i<pix.length;i++)if(pix[i]===b)pix[i]=a;B.dead=true;A.capas=null;A.guias=[];A.lineas=[];A.elipse=null;A.forma=null;st.rev=null;if(B.fondo&&!A.fondo){}stats(false);renumber();st.sel=a;refresh();toast('Piezas unidas')}
 $('#tVer').addEventListener('click',()=>{st.mode=st.mode==='foto'?'piezas':'foto';$('#tVer').textContent=st.mode==='foto'?'Ver colores':'Ver foto';draw()});
 $('#tUndo').addEventListener('click',()=>{const u=st.undo.pop();if(!u)return;st.lab=u.lab;st.pcs=u.pcs;st.sel=-1;refresh()});
 $('#tUnir').addEventListener('click',()=>{if(st.sel<0)return;st.joining=!st.joining;$('#tUnir').textContent=st.joining?'Ahora toca la otra pieza…':'Unir con otra pieza'});
@@ -851,7 +852,7 @@ async function despieceSAM(res){
 function cargarPiezas(lab,W,H,info,rgba){const N=W*H,n=info.length,pix=new Int32Array(N);for(let i=0;i<N;i++)pix[i]=lab[i]<0?n:lab[i];
   if(!rgba){const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');x.drawImage(st.img,0,0,W,H);rgba=x.getImageData(0,0,W,H).data}
   st.rgba=rgba;st.W=W;st.H=H;st.lab=pix;st.undo=[];st.sel=-1;st.dibujo=false;st.sam=true;
-  st.pcs=info.map((o,id)=>({id,dead:false,name:o.nombre,qty:o.cant||1,color:o.color||'',nota:o.nota||'',fondo:false,aparte:false,manualColor:true,encima:o.encima||[],forma:o.forma||null,completar:o.completar,capas:o.capas||null,guias:o.guias||[],rep:!!o.rep,elipse:o.elipse||null})).concat([{id:n,dead:false,name:'',qty:1,color:'',nota:'',fondo:true,fl:true,manualColor:true}]);
+  st.pcs=info.map((o,id)=>({id,dead:false,name:o.nombre,qty:o.cant||1,color:o.color||'',nota:o.nota||'',fondo:false,aparte:false,manualColor:true,encima:o.encima||[],forma:o.forma||null,completar:o.completar,capas:o.capas||null,guias:o.guias||[],lineas:o.lineas||[],rep:!!o.rep,elipse:o.elipse||null})).concat([{id:n,dead:false,name:'',qty:1,color:'',nota:'',fondo:true,fl:true,manualColor:true}]);
   stats(false);st.labOrig=st.lab.slice();renumber();geometry();refresh()}
 
 /* ---------- Construcción del molde: tira de plotter de 60 cm ---------- */
@@ -920,8 +921,9 @@ function completeLoop(raw,isReal,sg,recto){
         if(flags[(prev+n-1)%n])prev=(prev+n-1)%n;
         if(flags[(next+1)%n])next=(next+1)%n;
       }
-      const P0=q[prev],P3=q[next];const ta=[A[0]-P0[0],A[1]-P0[1]],tb=[P3[0]-B[0],P3[1]-B[1]],na=Math.hypot(...ta)||1,nb=Math.hypot(...tb)||1;const k=L*tensionDeCorte(ta,tb);
-      const c1=[A[0]+ta[0]/na*k,A[1]+ta[1]/na*k],c2=[B[0]-tb[0]/nb*k,B[1]-tb[1]/nb*k],m=Math.max(8,Math.round(L*1.3));seg=[];for(let i=1;i<m;i++){const t=i/m,u=1-t;seg.push([u*u*u*A[0]+3*u*u*t*c1[0]+3*u*t*t*c2[0]+t*t*t*B[0],u*u*u*A[1]+3*u*u*t*c1[1]+3*u*t*t*c2[1]+t*t*t*B[1]])}}
+      const P0=q[prev],P3=q[next];const ta=[A[0]-P0[0],A[1]-P0[1]],tb=[P3[0]-B[0],P3[1]-B[1]],na=Math.hypot(...ta)||1,nb=Math.hypot(...tb)||1;
+      const [k1,k2]=controlesDeCorte(ta,tb,[B[0]-A[0],B[1]-A[1]]);
+      const c1=[A[0]+ta[0]/na*L*k1,A[1]+ta[1]/na*L*k1],c2=[B[0]-tb[0]/nb*L*k2,B[1]-tb[1]/nb*L*k2],m=Math.max(8,Math.round(L*1.3));seg=[];for(let i=1;i<m;i++){const t=i/m,u=1-t;seg.push([u*u*u*A[0]+3*u*u*t*c1[0]+3*u*t*t*c2[0]+t*t*t*B[0],u*u*u*A[1]+3*u*u*t*c1[1]+3*u*t*t*c2[1]+t*t*t*B[1]])}}
     rep.set(a,[b,seg])}
   const out=[];for(let i=0;i<n;){if(rep.has(i)){const [b,seg]=rep.get(i);out.push(...seg);if(b<i)break;i=b+1}else{out.push(q[i]);i++}}
   // si el tramo daba la vuelta al inicio, quitar puntos ya cubiertos
@@ -1038,6 +1040,9 @@ function drawShape(S,s,ox,oy,rot,lw,it){const {W}=st,E=st.E,Hm=S.bh*s,T=(x,y)=>{
         const whole=segs.length===1&&segs[0].length===pts.length;
         for(const g of segs){if(g.length<6)continue;it.push({t:'poly',pts:g.map(qq=>T(qq[0],qq[1])),closed:whole,w:lw*.6})}}}}
   if(st.plantilla&&S.pid!=null){
+    for(const linea of st.pcs[S.pid].lineas||[]){
+      it.push({t:'poly',pts:linea.map(([x,y])=>T(x-S.x0,y-S.y0)),closed:false,w:lw*.65,dash:true});
+    }
     for(const loop of st.pcs[S.pid].guias||[]){
       const local=loop.map(([x,y])=>[x-S.x0,y-S.y0]);
       if(local.every(([x,y])=>x>=0&&x<S.bw&&y>=0&&y<S.bh&&S.F[Math.floor(y)*S.bw+Math.floor(x)])){
@@ -1050,7 +1055,7 @@ let STRIP=null,PAGES=[],TR=null;
 function layoutStrip(){
   const s=mmPerPx(),[fx,fy,fx1,fy1]=st.fb,FW=(fx1-fx)*s,FH=(fy1-fy)*s,aw=PLOT-2*MG,cwid=Math.floor(aw/RES);
   const lw=+$('#oLinea').value,k=+$('#oTexto').value,num=$('#mNum').value.trim(),nom=$('#mNom').value.trim(),nm=num?'#'+num:'';
-  const modo='piezas',aviso=st.plantilla?'Plantilla aproximada. Verifica adornos y medidas antes de cortar.':'';
+  const modo='piezas',aviso=st.plantilla?'Plantilla de referencia. Revisa adornos y medidas o selecciona Despiece libre con IA para otro diseño.':'';
   const pk=new Pk(cwid),placed=[],warn=[];
   const preMark=(x,y,w,h)=>{for(let j=Math.max(0,Math.floor(y/RES));j<Math.ceil((y+h)/RES);j++){const rr=pk.rows[j]||(pk.rows[j]=new Uint8Array(pk.w));for(let i=Math.max(0,Math.floor(x/RES));i<Math.min(pk.w,Math.ceil((x+w)/RES));i++)if(!rr[i]){rr[i]=1;pk.cnt[j]=(pk.cnt[j]||0)+1}}};TR={drawn:new Set(),labeled:new Set(),sizeErr:0};
   {const NS=Math.min(36,150/(Math.max(4,nm.length)*.72)),wC=Math.max(Math.max(4,nm.length)*NS*.72,72)+4;preMark(0,0,wC,NS+50);preMark(aw-wC,0,wC,NS+50);preMark(aw/2-130,0,260,28)}
@@ -1192,7 +1197,7 @@ function checks(){
 let revKind=null;
 const sig=()=>st.pcs.filter(p=>!p.dead&&!p.fondo&&!p.linea).map(p=>p.id+':'+p.name+':'+p.qty+':'+p.color).join('|');
 async function aiReview(){
-  if(st.plantilla)return {ok:'warn',t:'Plantilla de pingüinos ajustada a la foto',d:'Comprueba los detalles, los colores y el número de cortes de cada personaje antes de imprimir.',faltan:[]};
+  if(st.plantilla)return {ok:'warn',t:st.plantilla==='santa'?'Santa con gorro de 27 franjas':'Plantilla de pingüinos ajustada a la foto',d:'Comprueba los detalles, los colores y el número de cortes de cada personaje antes de imprimir.',faltan:[]};
   if(!provider())return{ok:'warn',t:'Revisión con IA',d:'No hay IA configurada, así que nadie comparó la foto con el molde. Configúrala en Ajustes.',faltan:[]};
   const v=st.pcs.filter(p=>!p.dead&&!p.fondo&&!p.linea).sort((a,b)=>a.num-b.num);
   try{const r=await aiJSON(`Eres revisora de calidad de Moldes y Diseños Gaby's. Un molde de fieltro está MAL si le falta aunque sea una pieza de la figura. Imagen 1: foto de la figura terminada. Imagen 2: la misma figura con el contorno de cada pieza del molde en rosa y su número. Etiquetas del molde (${v.length} piezas):\n${v.map(p=>`${p.num}. ${label(p)}`).join('\n')}\nRevisa con cuidado, parte por parte (cabeza, cara, ojos, iris, pupilas, brillos, boca, lengua, mejillas, cuerpo, panza, brazos, patas, accesorios, moños, adornos): ¿hay alguna parte de fieltro en la foto que NO tenga su propio contorno en la imagen 2? ¿Algún nombre, cantidad o color que no corresponda, o con mala ortografía? Responde SOLO JSON {"faltan":["descripción corta de cada parte sin pieza"],"errores":[{"n":3,"problema":"..."}]}. Si todo está bien, listas vacías.`,[await photoBlob(),await overlayBlob()]);
