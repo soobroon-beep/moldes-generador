@@ -92,6 +92,12 @@ section.view[hidden]{display:none}
         <li>Fondo liso (pared o tela de un solo color) y buena luz pareja, sin flash.</li>
         <li>Que la figura llene casi toda la foto.</li>
       </ul>
+      <label for="familia">Tipo de despiece</label>
+      <select id="familia">
+        <option value="auto">Automático según la foto</option>
+        <option value="pareja">Cortineros de dos pingüinos con regalo · plantilla ajustable</option>
+      </select>
+      <p id="familiaNota" class="muted" hidden>Para dos pingüinos de frente, con los picos y las patas visibles. Ajusta las piezas base a la foto. Revisa colores, cantidades y adornos.</p>
       <button class="pri" id="goPiezas" disabled style="width:100%;min-height:56px;font-size:18px">Crear molde</button>
       <p class="muted" style="margin:8px 0 0">La app busca todas las piezas, les pone nombre y color, arma el molde a tamaño real y lo revisa. Tarda como un minuto.</p>
     </div>
@@ -248,6 +254,7 @@ details.more{margin-top:14px}details.more summary{cursor:pointer;font-weight:700
 <div id="toast" role="status"></div>
 <div id="busy"><div id="busyT">Trabajando…</div></div>
 
+<script src="capas.js"></script>
 <script>
 {
 const $=s=>document.querySelector(s);
@@ -288,23 +295,60 @@ $('#mAlto').addEventListener('input',e=>{$('#oAlto').value=e.target.value});
 $('#goPiezas').addEventListener('click',crear);
 async function esDibujo(){const im=st.img,sc=Math.min(1,300/Math.max(im.naturalWidth,im.naturalHeight)),W=Math.max(8,Math.round(im.naturalWidth*sc)),H=Math.max(8,Math.round(im.naturalHeight*sc)),c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');x.drawImage(im,0,0,W,H);const d=x.getImageData(0,0,W,H).data;let wh=0,dk=0,ch=0,n=W*H;
   for(let i=0;i<n;i++){const v=lab(d[i*4],d[i*4+1],d[i*4+2]);if(v[0]>85)wh++;else if(v[0]<40)dk++;ch+=Math.hypot(v[1],v[2])}return wh>n*.45&&dk>n*.015&&ch/n<7}
+$('#familia').onchange=()=>{$('#familiaNota').hidden=$('#familia').value!=='pareja'};
+function crearPareja(){
+  const medidas=medirPareja(st.img);
+  if(!medidas)return false;
+  const scale=950/Math.max(st.img.naturalWidth,st.img.naturalHeight);
+  const W=Math.round(st.img.naturalWidth*scale),H=Math.round(st.img.naturalHeight*scale);
+  const piezas=patronesPareja(medidas,W,H,chaikin);
+  const lab=new Int16Array(W*H).fill(-1);
+  for(const [id,p] of piezas.entries()){
+    const S=piezaDeCapas(id,p.capas,fillPolys);
+    for(let y=0;y<S.bh;y++)for(let x=0;x<S.bw;x++){
+      const X=S.x0+x,Y=S.y0+y;
+      if(X>=0&&X<W&&Y>=0&&Y<H&&S.F[y*S.bw+x])lab[Y*W+X]=id;
+    }
+  }
+  cargarPiezas(lab,W,H,piezas);
+  st.plantilla=true;
+  return true;
+}
 async function crear(){
-  if(!st.img)return toast('Primero sube la foto');if(!$('#mNum').value.trim()||!$('#mNom').value.trim())return toast('Pon el número y el nombre del modelo');
+  if(!st.img)return toast('Primero sube la foto');
+  if($('#familia').value==='pareja'&&!medirPareja(st.img))return toast('No pude localizar ambos picos y patas. Prueba con una foto de frente.');if(!$('#mNum').value.trim()||!$('#mNom').value.trim())return toast('Pon el número y el nombre del modelo');
   $('#oAlto').value=$('#mAlto').value;st.matEdit=false;st.insEdit=false;st.rev=null;$('#oMat').value='';$('#oIns').value='';
   const paso=t=>{busy(t)};
   try{
     let det=+$('#sD').value,hecho=false;
-    if(provider()&&!(await esDibujo())){try{paso('La IA está haciendo el despiece…');const res=await piezasIA();await despieceSAM(res);hecho=true}catch(e){console.warn('despiece IA',e)}}
+    st.plantilla=false;st.pendientes=[];
+    if($('#familia').value==='pareja'){
+      if(!crearPareja()){
+        busy('');return toast('No pude localizar ambos picos y patas. Usa una foto de frente o el despiece automático.');
+      }
+      hecho=true;
+    }
+    if(!hecho&&provider()&&!(await esDibujo())){try{paso('La IA está haciendo el despiece…');const res=await piezasIA();await despieceSAM(res);hecho=true}catch(e){console.warn('despiece IA',e)}}
     if(!hecho){await segment({det});if(provider()){paso('La IA está viendo la figura y nombrando cada pieza…');await nombrar()}}
     paso('Armando el molde a tamaño real…');await tick();buildMolde();
     paso('Revisando que no falte ninguna pieza…');let C=await fullReview(true);
     if(!hecho&&st.rev.ai.faltan.length&&det<10){det=Math.min(10,det+1);paso('Faltaban piezas: buscando con más detalle…');await segment({det});if(provider())await nombrar();buildMolde();paso('Revisando otra vez…');C=await fullReview(true)}
+    if(hecho&&!st.plantilla){
+      const pendientes=[...new Set([...st.pendientes,...st.rev.ai.faltan])];
+      if(pendientes.length){
+        paso('Trazando las piezas pendientes…');
+        try{
+          await completarPendientes(pendientes);
+          buildMolde();await fullReview(true);
+        }catch(error){console.warn('Revisión de contornos',error)}
+      }
+    }
     busy('');show('molde');
   }catch(e){console.error(e);busy('');toast('Algo falló, intenta de nuevo')}}
 
 /* ---------- Segmentación ---------- */
 async function segment(opt={}){
-  if(!st.img)return;busy('Buscando las piezas por su silueta…');await tick();
+  if(!st.img)return;st.sam=false;st.plantilla=false;st.pendientes=[];busy('Buscando las piezas por su silueta…');await tick();
   const MAX=1000,im=st.img,sc=Math.min(1,MAX/Math.max(im.naturalWidth,im.naturalHeight));
   const W=Math.max(8,Math.round(im.naturalWidth*sc)),H=Math.max(8,Math.round(im.naturalHeight*sc));
   const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(im,0,0,W,H);
@@ -411,7 +455,16 @@ function stats(auto){
   const {W,H,lab:pix,rgba}=st,N=W*H;
   for(const p of st.pcs){p.area=0;p.r=p.g=p.b=0;p.x0=1e9;p.y0=1e9;p.x1=-1;p.y1=-1;p.border=0}
   for(let i=0;i<N;i++){const p=st.pcs[pix[i]];const x=i%W,y=(i/W)|0;p.area++;p.r+=rgba[i*4];p.g+=rgba[i*4+1];p.b+=rgba[i*4+2];if(x<p.x0)p.x0=x;if(x>p.x1)p.x1=x;if(y<p.y0)p.y0=y;if(y>p.y1)p.y1=y;if(x===0||y===0||x===W-1||y===H-1)p.border++}
-  for(const p of st.pcs){if(!p.area){p.dead=true;continue}p.r/=p.area;p.g/=p.area;p.b/=p.area;p.lab=lab(p.r|0,p.g|0,p.b|0);if(!p.manualColor&&(auto||!p.color))p.color=nameColor(p.lab)}
+  for(const p of st.pcs){if(!p.area){
+      if(!p.dead&&p.capas){
+        const S=piezaDeCapas(p.id,p.capas,fillPolys);
+        p.area=S.F.reduce((a,b)=>a+b,0);
+        p.x0=S.x0;p.y0=S.y0;p.x1=S.x0+S.bw-1;p.y1=S.y0+S.bh-1;
+        p.lx=(p.x0+p.x1)/2;p.ly=(p.y0+p.y1)/2;
+        p.lab=pal().find(c=>c.n===p.color)?.lab||[50,0,0];
+      }else p.dead=true;
+      continue
+    }p.r/=p.area;p.g/=p.area;p.b/=p.area;p.lab=lab(p.r|0,p.g|0,p.b|0);if(!p.manualColor&&(auto||!p.color))p.color=nameColor(p.lab)}
 }
 function renumber(){const v=st.pcs.filter(p=>!p.dead&&!p.fondo);const rowH=st.H/14;v.sort((a,b)=>(Math.floor(a.y0/rowH)-Math.floor(b.y0/rowH))||(a.x0-b.x0));v.forEach((p,i)=>p.num=i+1);for(const p of st.pcs)if(p.dead||p.fondo)p.num=0}
 
@@ -424,7 +477,7 @@ function chains(W,H,E,ox=0,oy=0,raw=false,bin=false){
   const step={1:1,2:VW,4:-1,8:-VW},opp={1:4,2:8,4:1,8:2},out=[];
   const left={1:8,8:4,4:2,2:1},right={1:2,2:4,4:8,8:1};
   const walk=(v,dir)=>{const s=v,pts=[v];for(;;){m[v]&=~dir;v+=step[dir];m[v]&=~opp[dir];pts.push(v);if(deg[v]!==2&&!(bin&&deg[v]===4))break;const r=m[v];if(!r)break;if(bin&&deg[v]===4){const L=left[dir];dir=(r&L)?L:(r&dir)?dir:(r&right[dir])?right[dir]:(r&-r)}else dir=r&-r}
-    const P=pts.map(k=>[k%VW+ox,((k/VW)|0)+oy]);out.push({pts:P,closed:v===s&&deg[s]===2})};
+    const P=pts.map(k=>[k%VW+ox,((k/VW)|0)+oy]);out.push({pts:P,closed:v===s&&(bin||deg[s]===2)})};
   if(!bin)for(let v=0;v<m.length;v++)if(deg[v]&&deg[v]!==2)while(m[v])walk(v,m[v]&-m[v]);
   for(let v=0;v<m.length;v++)while(m[v])walk(v,m[v]&-m[v]);
   if(raw)return out.map(c=>({pts:c.closed?c.pts.slice(0,-1):c.pts,closed:c.closed}));
@@ -455,6 +508,11 @@ function geometry(){
   for(const p of st.pcs){p.lr=-1}
   for(let i=0;i<N;i++){const e=E[i];if(e<0)continue;const p=st.pcs[e];if(D[i]>p.lr){p.lr=D[i];p.lx=i%W+.5;p.ly=((i/W)|0)+.5}}
   let x0=1e9,y0=1e9,x1=-1,y1=-1;for(const p of st.pcs)if(!p.dead&&!p.fondo){x0=Math.min(x0,p.x0);y0=Math.min(y0,p.y0);x1=Math.max(x1,p.x1+1);y1=Math.max(y1,p.y1+1)}
+  for(const p of st.pcs)if(!p.dead&&!p.fondo&&p.capas){
+    for(const loop of p.capas)for(const [x,y] of loop){
+      x0=Math.min(x0,x);y0=Math.min(y0,y);x1=Math.max(x1,x);y1=Math.max(y1,y);
+    }
+  }
   st.fb=[x0,y0,x1,y1];
 }
 
@@ -478,7 +536,20 @@ cv.addEventListener('click',e=>{const r=cv.getBoundingClientRect(),x=Math.floor(
   if(st.joining&&st.sel>=0&&id!==st.sel){merge(st.sel,id);st.joining=false;$('#tUnir').textContent='Unir con otra pieza';return}
   st.sel=id;st.joining=false;$('#tUnir').textContent='Unir con otra pieza';draw();list();editor()});
 function snap(){st.undo.push({lab:st.lab.slice(),pcs:JSON.parse(JSON.stringify(st.pcs))});if(st.undo.length>20)st.undo.shift()}
-function merge(a,b){const A=st.pcs[a],B=st.pcs[b];if(!A||!B||A.dead||B.dead)return;snap();const pix=st.lab;for(let i=0;i<pix.length;i++)if(pix[i]===b)pix[i]=a;B.dead=true;if(B.fondo&&!A.fondo){}stats(false);renumber();st.sel=a;refresh();toast('Piezas unidas')}
+function merge(a,b){const A=st.pcs[a],B=st.pcs[b];if(!A||!B||A.dead||B.dead)return;
+  if(A.capas&&B.capas){
+    const mask=new Uint8Array(st.W*st.H);
+    for(const p of [A,B]){
+      const layer=fillPolys(p.capas,0,0,st.W,st.H);
+      for(let i=0;i<mask.length;i++)mask[i]|=layer[i];
+    }
+    const loops=chains(st.W,st.H,(x,y)=>mask[y*st.W+x]?1:-1,0,0,false,true).filter(c=>c.closed).map(c=>c.pts);
+    if(!loops.length)return;
+    snap();A.capas=loops;A.guias=[];B.dead=true;
+    for(let i=0;i<st.lab.length;i++)if(st.lab[i]===b)st.lab[i]=a;
+    stats(false);renumber();st.sel=a;st.rev=null;refresh();toast('Piezas unidas');return;
+  }
+  snap();const pix=st.lab;for(let i=0;i<pix.length;i++)if(pix[i]===b)pix[i]=a;B.dead=true;A.capas=null;A.guias=[];A.elipse=null;A.forma=null;st.rev=null;if(B.fondo&&!A.fondo){}stats(false);renumber();st.sel=a;refresh();toast('Piezas unidas')}
 $('#tVer').addEventListener('click',()=>{st.mode=st.mode==='foto'?'piezas':'foto';$('#tVer').textContent=st.mode==='foto'?'Ver colores':'Ver foto';draw()});
 $('#tUndo').addEventListener('click',()=>{const u=st.undo.pop();if(!u)return;st.lab=u.lab;st.pcs=u.pcs;st.sel=-1;refresh()});
 $('#tUnir').addEventListener('click',()=>{if(st.sel<0)return;st.joining=!st.joining;$('#tUnir').textContent=st.joining?'Ahora toca la otra pieza…':'Unir con otra pieza'});
@@ -662,6 +733,8 @@ Reglas del despiece de Gaby:
   · CARA: trompa/hocico, nariz, fosas de la nariz, boca, lengua, chapitas o mejillas, copete o fleco, bigote, barba.
   · ROPA Y ADORNOS: gorro y su orilla, borla, bufanda (cada tira), botones, moños, tapitas de esferas, franjas, rayas, adornos de bastones, estrellas, copos, hojitas.
   · CUERPO: cuerpo, panza o pecho, brazos, alas, piernas, pesuñas o patas, plantas de las patas, cola.
+- En las piezas irregulares tapadas incluye "contorno": de 10 a 32 puntos [x,y] en orden alrededor de la silueta COMPLETA, usando porcentajes de la FOTO igual que puntos. Continúa las curvas por debajo de lo que tapa la pieza. Incluye las puntas y las hendiduras. Para piezas redondas usa la caja completa y forma.
+- Como en los cortineros de Gaby, distingue cabeza, cara, cuerpo, pancita, alitas distintas, patas, regalo, tapa, listón y moño cuando aparezcan. En Santa separa barba, bigote, cejas, nariz, cada capa de ojos, gorro base y cada franja de forma diferente. Sólo piezas presentes en la foto.
 - Las piezas de atrás van completas (la cabeza completa aunque la tape el gorro). Ordena la lista de ATRÁS hacia ADELANTE.
 - Adornos que se repiten muchísimo (hojitas de una corona) van como UNA pieza de muestra con cantidad (por ejemplo 40).
 - Lo que es una sola pieza aunque tenga bordados, lentejuelas o costuras es UNA pieza.
@@ -677,6 +750,26 @@ ${ej?`Moldes anteriores de Gaby's (imita su manera de nombrar):\n${ej}\n`:''}${f
 Responde SOLO JSON: {"piezas":[{"nombre":"Corona","cantidad":2,"color":"Verde","nota":"","puntos":[[6,50],[94,50]],"no":[],"forma":"aro","por_color":true,"zona":[2,8,99,92]},{"nombre":"Bufanda","cantidad":2,"color":"Estampado","caja":[40,52,62,80],"puntos":[[43,56],[52,57]],"partes":true},{"nombre":"Cuerno","cantidad":2,"color":"Café","caja":[10,8,36,30],"puntos":[[20,17]],"completar":false},{"nombre":"Cabeza","cantidad":1,"color":"Camello","caja":[34,28,66,56],"puntos":[[40,44],[60,44]],"forma":"ovalo"},{"nombre":"Ojos","cantidad":1,"color":"Blanco","nota":"c/1","caja":[40,33,48,42],"puntos":[[41,39]],"forma":"ovalo"},{"nombre":"Ojos","cantidad":1,"color":"Blanco","nota":"c/1","caja":[53,33,61,42],"puntos":[[60,39]],"forma":"ovalo","repetida":true},{"nombre":"Iris","cantidad":1,"color":"Negro","nota":"c/1","caja":[41,34,47.5,40.5],"puntos":[[44,38]],"forma":"circulo"},{"nombre":"Brillo","cantidad":1,"color":"Blanco","nota":"c/1","caja":[44,35.3,45.7,37],"puntos":[[44.8,36.2]],"forma":"circulo"}],"material":"Lista de material: ...","instrucciones":"1. ..."}`;
   const res=await aiJSON(prompt,[await photoBlob()],null,n=>busy('La IA está haciendo el despiece… '+n+' letras'));
   if(!res||!Array.isArray(res.piezas)||!res.piezas.length)throw{code:'invalid_json'};return res}
+async function completarPendientes(pendientes){
+  const existentes=st.pcs.filter(p=>!p.dead&&!p.fondo);
+  const prompt=`Traza exclusivamente las piezas de fieltro faltantes: ${pendientes.join(', ')}.
+Ya existen: ${existentes.map(p=>p.name).join(', ')}. Para cada pieza que puedas identificar devuelve nombre, color, cantidad y contorno completo de corte incluyendo la parte oculta, con 12 a 40 puntos ordenados [x,y] en PORCENTAJE de la foto, desde la esquina superior izquierda. Conserva las puntas y entrantes. Usa como nombre la descripción exacta de la lista de faltantes. Omite lo que no puedas ubicar. Devuelve JSON {"piezas":[{"nombre":"...","color":"...","cantidad":1,"contorno":[[20,30],[35,31],[34,46],[19,44]]}]}`;
+  const respuesta=await aiJSON(prompt,[await photoBlob()]);
+  if(!Array.isArray(respuesta?.piezas))return;
+  const faltan=new Set(pendientes);
+  for(const pc of respuesta.piezas){
+    if(!faltan.has(pc?.nombre))continue;
+    const puntos=capaVectorial(pc.contorno,st.W,st.H);
+    if(!puntos)continue;
+    const capas=[chaikin(puntos,true,2)];
+    const id=st.pcs.length;
+    if(!piezaDeCapas(id,capas,fillPolys).F.some(Boolean))continue;
+    st.pcs.push({id,dead:false,name:pc.nombre,qty:Math.max(1,Math.min(200,Math.round(+pc.cantidad)||1)),
+      color:String(pc.color||''),nota:'',fondo:false,manualColor:true,capas,encima:[]});
+    faltan.delete(pc.nombre);
+  }
+  st.pendientes=[...faltan];stats(false);renumber();refresh();
+}
 async function despieceSAM(res){
   busy('Cargando el recortador de siluetas (la primera vez tarda)…');await samLoad();
   const im=st.img,sc=Math.min(1,1100/Math.max(im.naturalWidth,im.naturalHeight)),W=Math.round(im.naturalWidth*sc),H=Math.round(im.naturalHeight*sc);
@@ -700,8 +793,8 @@ async function despieceSAM(res){
       const [a0,b0,a1,b1]=pc.caja.map(Number),pad=Math.min(2.5,.12*Math.min(Math.abs(a1-a0),Math.abs(b1-b0))),X0=Math.max(0,(Math.min(a0,a1)-pad)*W/100|0),Y0=Math.max(0,(Math.min(b0,b1)-pad)*H/100|0),X1=Math.min(W-1,Math.ceil((Math.max(a0,a1)+pad)*W/100)),Y1=Math.min(H-1,Math.ceil((Math.max(b0,b1)+pad)*H/100));
       let n=0;for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=y*W+x;if(m[i]){if(x<X0||x>X1||y<Y0||y>Y1)m[i]=0;else n++}}
       const boxA=(X1-X0)*(Y1-Y0);if(n<boxA*.2){const cm=colorMask(rgba,W,H,pos,[X0,Y0,X1,Y1]);let n2=0;for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=y*W+x;if(cm[i]&&(x<X0||x>X1||y<Y0||y>Y1))cm[i]=0;n2+=cm[i]}
-        if(n2>n){m=cm;n=n2}if(n<boxA*.2){m=new Uint8Array(N);const cx=(X0+X1)/2,cy=(Y0+Y1)/2,rx=(X1-X0)/2-pad*W/100,ry=(Y1-Y0)/2-pad*H/100;for(let y=Y0;y<=Y1;y++)for(let x=X0;x<=X1;x++)if(((x-cx)/rx)**2+((y-cy)/ry)**2<=1)m[y*W+x]=1}}}
-    if(bx&&pc.forma!=='rectangulo'&&pc.forma!=='aro'){// recorte que llena toda la caja = la foto no dejó ver la orilla: mejor un óvalo dentro de la caja
+        if(n2>n){m=cm;n=n2}if(n<boxA*.2&&['ovalo','circulo'].includes(pc.forma)){m=new Uint8Array(N);const cx=(X0+X1)/2,cy=(Y0+Y1)/2,rx=(X1-X0)/2-pad*W/100,ry=(Y1-Y0)/2-pad*H/100;for(let y=Y0;y<=Y1;y++)for(let x=X0;x<=X1;x++)if(((x-cx)/rx)**2+((y-cy)/ry)**2<=1)m[y*W+x]=1}}}
+    if(bx&&['ovalo','circulo'].includes(pc.forma)){// recorte que llena toda la caja = la foto no dejó ver la orilla: mejor un óvalo dentro de la caja
       let n=0;const X0=Math.ceil(bx[0]),X1=Math.floor(bx[2]),Y0=Math.ceil(bx[1]),Y1=Math.floor(bx[3]);for(let y=Y0;y<=Y1;y++)for(let x=X0;x<=X1;x++)n+=m[y*W+x];
       if(n>(X1-X0+1)*(Y1-Y0+1)*.86){const cx=(X0+X1)/2,cy=(Y0+Y1)/2,rx=(X1-X0)/2,ry=(Y1-Y0)/2;m=new Uint8Array(N);for(let y=Y0;y<=Y1;y++)for(let x=X0;x<=X1;x++)if(((x-cx)/rx)**2+((y-cy)/ry)**2<=1)m[y*W+x]=1}}
     if(bx&&(pc.forma==='ovalo'||pc.forma==='circulo')){// óvalo/círculo: si el recorte no se parece a la caja que dio la IA, se usa el óvalo de la caja
@@ -728,6 +821,29 @@ async function despieceSAM(res){
     for(let j=k+1;j<raws.length;j++){if(!info[j]||info[j].rep||P.encima.includes(j))continue;const r=raws[j];let n=0,inn=0;for(let y=0;y<H;y++)for(let x=0;x<W;x++){if(!r[y*W+x])continue;n++;if(x>=X0&&x<=X1&&y>=Y0&&y<=Y1)inn++}if(n&&inn/n>=.8){// y que toque a la pieza o a algo de lo que ya lleva encima (un adorno suelto que cae en la caja no cuenta)
       const grp=[k,...P.encima];let touch=false;for(let y=1;y<H-1&&!touch;y++)for(let x=1;x<W-1;x++){const i=y*W+x;if(!r[i])continue;for(const q of [i-2,i+2,i-2*W,i+2*W]){if(q<0||q>=N)continue;for(const g of grp)if(raws[g]&&raws[g][q]){touch=true;break}if(touch)break}if(touch)break}
       if(touch)P.encima.push(j)}}}
+  // La etiqueta visible desaparece cuando las capas delanteras cubren toda la base.
+  const visibles=new Uint32Array(info.length);
+  for(const id of lab)if(id>=0)visibles[id]++;
+  for(let k=0;k<info.length;k++){
+    if(!info[k])continue;
+    const pc=res.piezas[k],raw=raws[k];
+    const contorno=capaVectorial(pc.contorno,W,H);
+    if(contorno&&pc.forma!=='aro'){
+      const curva=chaikin(contorno,true,2);
+      const mascara=fillPolys([curva],0,0,W,H);
+      let cubiertos=0;
+      for(let i=0;i<N;i++)if(lab[i]===k&&mascara[i])cubiertos++;
+      const area=mascara.reduce((a,b)=>a+b,0);
+      if(area>2&&cubiertos>=visibles[k]*.9&&(!visibles[k]||area<=visibles[k]*5))info[k].capas=[curva];
+    }
+    if(!info[k].capas&&(!visibles[k]||pc.suma)&&raw.some(Boolean)){
+      const loops=chains(W,H,(x,y)=>raw[y*W+x]?1:-1,0,0,true,true)
+        .filter(loop=>loop.closed&&loop.pts.length>=4)
+        .map(loop=>smoothPath(loop.pts,true,1)).filter(loop=>loop.length>=3);
+      if(loops.length)info[k].capas=loops;
+    }
+  }
+  st.pendientes=res.piezas.flatMap((pc,k)=>!info[k]||(!visibles[k]&&!info[k].capas)?[pc.nombre||'Pieza']:[]);
   // piezas vacías fuera
   const keep=info.map((v,k)=>v?k:-1).filter(k=>k>=0),remap=new Map(keep.map((k,i)=>[k,i]));const lab2=new Int16Array(N);for(let i=0;i<N;i++)lab2[i]=lab[i]<0?-1:(remap.has(lab[i])?remap.get(lab[i]):-1);
   const info2=keep.map(k=>({...info[k],encima:info[k].encima.filter(j=>remap.has(j)).map(j=>remap.get(j))}));
@@ -735,7 +851,7 @@ async function despieceSAM(res){
 function cargarPiezas(lab,W,H,info,rgba){const N=W*H,n=info.length,pix=new Int32Array(N);for(let i=0;i<N;i++)pix[i]=lab[i]<0?n:lab[i];
   if(!rgba){const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');x.drawImage(st.img,0,0,W,H);rgba=x.getImageData(0,0,W,H).data}
   st.rgba=rgba;st.W=W;st.H=H;st.lab=pix;st.undo=[];st.sel=-1;st.dibujo=false;st.sam=true;
-  st.pcs=info.map((o,id)=>({id,dead:false,name:o.nombre,qty:o.cant||1,color:o.color||'',nota:o.nota||'',fondo:false,aparte:false,manualColor:true,encima:o.encima||[],forma:o.forma||null,completar:o.completar,rep:!!o.rep,elipse:o.elipse||null})).concat([{id:n,dead:false,name:'',qty:1,color:'',nota:'',fondo:true,fl:true,manualColor:true}]);
+  st.pcs=info.map((o,id)=>({id,dead:false,name:o.nombre,qty:o.cant||1,color:o.color||'',nota:o.nota||'',fondo:false,aparte:false,manualColor:true,encima:o.encima||[],forma:o.forma||null,completar:o.completar,capas:o.capas||null,guias:o.guias||[],rep:!!o.rep,elipse:o.elipse||null})).concat([{id:n,dead:false,name:'',qty:1,color:'',nota:'',fondo:true,fl:true,manualColor:true}]);
   stats(false);st.labOrig=st.lab.slice();renumber();geometry();refresh()}
 
 /* ---------- Construcción del molde: tira de plotter de 60 cm ---------- */
@@ -781,8 +897,15 @@ function completeLoop(raw,isReal,sg,recto){
     const minL=Math.max(14,n*.025);let k0=flags.findIndex(f=>!f);if(k0>=0){for(let k=0;k<n;k++){const i=(k0+k)%n;if(flags[i]&&!flags[(i-1+n)%n]){let e=i,L=0;while(flags[e%n]&&L<n){e++;L++}if(L<minL)for(let t=0;t<L;t++)flags[(i+t)%n]=false}}}}
   const real=q.filter((_,i)=>flags[i]);if(real.length<n*.06||real.length===n)return null;
   // tramos tapados
-  const runs=[];let st0=flags.findIndex(f=>f);if(st0<0)return null;for(let k=0;k<n;k++){const i=(st0+k)%n;if(!flags[i]&&(k===0||flags[(i-1+n)%n])){let e=i;while(!flags[(e+1)%n])e=(e+1)%n;runs.push([i,e])}}
-  let e=recto?null:fitConic(real);if(e){const errs=real.map(pt=>ellErr(e,pt)).sort((a,b)=>a-b);if(errs[Math.floor(errs.length*.8)]>.09)e=null}
+  const runs=[];let st0=flags.findIndex(f=>f);if(st0<0)return null;
+  if(st0>0){
+    q=q.slice(st0).concat(q.slice(0,st0));
+    const rotated=flags.slice(st0).concat(flags.slice(0,st0));
+    for(let i=0;i<n;i++)flags[i]=rotated[i];
+    st0=0;
+  }
+  for(let k=0;k<n;k++){const i=(st0+k)%n;if(!flags[i]&&(k===0||flags[(i-1+n)%n])){let e=i;while(!flags[(e+1)%n])e=(e+1)%n;runs.push([i,e])}}
+  let e=recto?null:fitConic(real);if(e){const errs=real.map(pt=>ellErr(e,pt)).sort((a,b)=>a-b);if(errs[Math.floor(errs.length*.8)]>.09||!Number.isFinite(e.a+e.b)||Math.max(e.a,e.b)>n)e=null}
   const rep=new Map();
   for(const [a,b] of runs){const A=q[(a-1+n)%n],B=q[(b+1)%n],len=((b-a+n)%n)+1;if(len<5)continue;const mid=q[(a+Math.floor(len/2))%n];let seg=null;
     if(e){const t1=ellAng(e,A),t2=ellAng(e,B);const mk=dir=>{let d=t2-t1;if(dir>0){while(d<=0)d+=2*Math.PI}else{while(d>=0)d-=2*Math.PI}const m=Math.max(8,Math.round(Math.abs(d)*Math.max(e.a,e.b)));const out=[];for(let i=1;i<m;i++)out.push(ellPt(e,t1+d*i/m));return out};
@@ -790,13 +913,20 @@ function completeLoop(raw,isReal,sg,recto){
       // empalme suave con la orilla real
       const ea=Math.hypot(seg[0][0]-A[0],seg[0][1]-A[1]),eb=Math.hypot(seg[seg.length-1][0]-B[0],seg[seg.length-1][1]-B[1]);if(ea>6||eb>6)seg=null}
     if(!seg&&recto){const m=Math.max(4,Math.round(Math.hypot(B[0]-A[0],B[1]-A[1])));seg=[];for(let i=1;i<m;i++)seg.push([A[0]+(B[0]-A[0])*i/m,A[1]+(B[1]-A[1])*i/m])}
-    if(!seg){const P0=q[(a-4+n)%n],P3=q[(b+4)%n],L=Math.hypot(B[0]-A[0],B[1]-A[1]);const ta=[A[0]-P0[0],A[1]-P0[1]],tb=[P3[0]-B[0],P3[1]-B[1]],na=Math.hypot(...ta)||1,nb=Math.hypot(...tb)||1;const k=L*.55;
+    if(!seg){const L=Math.hypot(B[0]-A[0],B[1]-A[1]);
+      const stride=Math.max(3,Math.round(.08*L));
+      let prev=(a-1+n)%n,next=(b+1)%n;
+      for(let j=0;j<stride;j++){
+        if(flags[(prev+n-1)%n])prev=(prev+n-1)%n;
+        if(flags[(next+1)%n])next=(next+1)%n;
+      }
+      const P0=q[prev],P3=q[next];const ta=[A[0]-P0[0],A[1]-P0[1]],tb=[P3[0]-B[0],P3[1]-B[1]],na=Math.hypot(...ta)||1,nb=Math.hypot(...tb)||1;const k=L*tensionDeCorte(ta,tb);
       const c1=[A[0]+ta[0]/na*k,A[1]+ta[1]/na*k],c2=[B[0]-tb[0]/nb*k,B[1]-tb[1]/nb*k],m=Math.max(8,Math.round(L*1.3));seg=[];for(let i=1;i<m;i++){const t=i/m,u=1-t;seg.push([u*u*u*A[0]+3*u*u*t*c1[0]+3*u*t*t*c2[0]+t*t*t*B[0],u*u*u*A[1]+3*u*u*t*c1[1]+3*u*t*t*c2[1]+t*t*t*B[1]])}}
     rep.set(a,[b,seg])}
   const out=[];for(let i=0;i<n;){if(rep.has(i)){const [b,seg]=rep.get(i);out.push(...seg);if(b<i)break;i=b+1}else{out.push(q[i]);i++}}
   // si el tramo daba la vuelta al inicio, quitar puntos ya cubiertos
   return smoothPath(out,true,sg*.5)}
-function shapeOf(p){const {W,lab:pix}=st;
+function shapeOf(p){if(p.capas)return piezaDeCapas(p.id,p.capas,fillPolys);const {W,lab:pix}=st;
   // ¿q va delante de p? (lo dice la IA con "encima"; si no, la pieza más rodeada por la otra va delante)
   const P=st.pcs,front=q=>{const Q=P[q];if(!Q||Q.dead)return false;if(Q.fondo)return false;if((p.encima||[]).includes(q)||(ABS&&ABS[p.id]||[]).includes(q))return true;if((Q.encima||[]).includes(p.id)||(ABS&&ABS[q]||[]).includes(p.id))return false;
     const k=p.id<q?p.id*P.length+q:q*P.length+p.id,c=(st._pair&&st._pair.get(k))||0;if(!c)return false;return c/Math.max(1,st._outer[q])>c/Math.max(1,st._outer[p.id])};
@@ -847,7 +977,7 @@ function shapeOf(p){const {W,lab:pix}=st;
   if(p.completar!==false){const sg=Math.max(1.6,Math.max(st.W,st.H)/(st.sam?280:600)),loops=chains(bw,bh,(x,y)=>F[y*bw+x]?1:-1,0,0,true,true).filter(c=>c.closed&&c.pts.length>20);const polys=[];
     const Hh=st.H;for(const L of loops){const isReal=L.pts.map(([x,y])=>{let own=false,ok=true;for(const [dx,dy] of [[0,0],[-1,0],[0,-1],[-1,-1]]){const xx=x+dx,yy=y+dy,X=xx+x0,Y=yy+y0;const inF=xx>=0&&yy>=0&&xx<bw&&yy<bh&&F[yy*bw+xx];
         if(inF){if(pix[Y*W+X]===p.id)own=true}else if(X>=0&&Y>=0&&X<W&&Y<Hh){const q=pix[Y*W+X];if(isFront(q)||(p.completar==='recto'&&q!==p.id&&st.pcs[q]&&!st.pcs[q].fondo))ok=false}}return own&&ok});
-      if(!isReal.some(Boolean))continue;let c=completeLoop(L.pts,isReal,sg,p.completar==='recto');if(c&&!c.every(([x,y])=>isFinite(x)&&isFinite(y)))c=smoothPath(L.pts,true,sg);if(!c)continue;polys.push(c.map(([x,y])=>[x+x0,y+y0]))}
+      if(!isReal.some(Boolean))continue;let c=completeLoop(L.pts,isReal,sg,p.completar==='recto');if(c&&!c.every(([x,y])=>isFinite(x)&&isFinite(y)))c=smoothPath(L.pts,true,sg);if(!c)c=smoothPath(L.pts,true,sg);polys.push(c.map(([x,y])=>[x+x0,y+y0]))}
     // control: la forma completada no debe ser mucho más grande que la pieza con lo que lleva encima dentro de ella
     if(polys.length){const pa=P=>{let a=0;for(let i=0;i<P.length;i++){const [x1,y1]=P[i],[x2,y2]=P[(i+1)%P.length];a+=x1*y2-x2*y1}return Math.abs(a/2)};const A=polys.reduce((t,P)=>t+pa(P),0);let own=0;for(let i=0;i<pix.length;i++)if(pix[i]===p.id)own++;let un=0;for(const v of F)un+=v;
       let cross=false;{let a=1e9,b=1e9,c=-1e9,d=-1e9;for(const P of polys)for(const [x,y] of P){a=Math.min(a,x);b=Math.min(b,y);c=Math.max(c,x);d=Math.max(d,y)}const fx0=Math.floor(a)-1,fy0=Math.floor(b)-1,fw=Math.ceil(c)-fx0+2,fh=Math.ceil(d)-fy0+2;if(fw*fh<4e6){const FF=fillPolys(polys,fx0,fy0,fw,fh);let cnt=0;for(const v of FF)cnt+=v;cross=Math.abs(cnt-A)>A*.08}
@@ -885,7 +1015,7 @@ function drawShape(S,s,ox,oy,rot,lw,it){const {W}=st,E=st.E,Hm=S.bh*s,T=(x,y)=>{
     keep=new Set([S.pid]);for(const [q,c] of inside){const Q=st.pcs[q];if(Q&&!Q.fondo&&c>=Q.area*.8)keep.add(q)}}
   const gi=(x,y)=>{const X=x+S.x0,Y=y+S.y0;if(X<0||Y<0||X>=W||Y>=Hh)return -2;const v=G[Y*W+X];return keep&&!keep.has(v)?S.pid:v};
   const inner=chains(S.bw,S.bh,(x,y)=>{if(x<0||y<0||x>=S.bw||y>=S.bh||!S.F[y*S.bw+x])return -9;return gi(x,y)}),outer=S.poly?S.poly.map(P=>({pts:P,closed:true})):chains(S.bw,S.bh,(x,y)=>S.F[y*S.bw+x]?1:-1,0,0,false,true);
-  if(!S.noGuides&&keep){// guías: el contorno de cada pieza que va encima, limpio (círculos perfectos si es ojo, esfera…)
+  if(!st.plantilla&&!S.noGuides&&keep){// guías: el contorno de cada pieza que va encima, limpio (círculos perfectos si es ojo, esfera…)
     const sgG=Math.max(1.6,Math.max(st.W,st.H)/280),bw=S.bw,bh=S.bh,near=(x,y)=>{for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){const X=Math.round(x)+dx,Y=Math.round(y)+dy;if(X<0||Y<0||X>=bw||Y>=bh||!S.F[Y*bw+X])return true}return false};
     for(const q of keep){if(q===S.pid)continue;const Q=st.pcs[q];if(!Q||Q.fondo)continue;const ids=new Set([q,...(Q.encima||[]).filter(j=>keep.has(j))]);const M=new Uint8Array(bw*bh);let n=0;
       for(let y=0;y<bh;y++)for(let x=0;x<bw;x++){if(!S.F[y*bw+x])continue;const X=x+S.x0,Y=y+S.y0;if(X<0||Y<0||X>=W||Y>=Hh)continue;if(ids.has(G[Y*W+X])){M[y*bw+x]=1;n++}}
@@ -898,12 +1028,20 @@ function drawShape(S,s,ox,oy,rot,lw,it){const {W}=st,E=st.E,Hm=S.bh*s,T=(x,y)=>{
         if(segs.length>1&&!near(pts[0][0],pts[0][1])&&!near(pts[pts.length-1][0],pts[pts.length-1][1])){const f=segs.shift();segs[segs.length-1]=segs[segs.length-1].concat(f)}
         const whole=segs.length===1&&segs[0].length===pts.length;
         for(const g of segs){if(g.length<6)continue;it.push({t:'poly',pts:g.map(qq=>T(qq[0],qq[1])),closed:whole,w:lw*.6})}}}}
-  for(const c of outer)it.push({t:'poly',pts:c.pts.map(q=>T(q[0],q[1])),closed:c.closed,w:lw});return T}
+  if(st.plantilla&&S.pid!=null){
+    for(const loop of st.pcs[S.pid].guias||[]){
+      const local=loop.map(([x,y])=>[x-S.x0,y-S.y0]);
+      if(local.every(([x,y])=>x>=0&&x<S.bw&&y>=0&&y<S.bh&&S.F[Math.floor(y)*S.bw+Math.floor(x)])){
+        it.push({t:'poly',pts:local.map(([x,y])=>T(x,y)),closed:true,w:lw*.6,dash:true});
+      }
+    }
+  }
+  for(const c of outer)it.push({t:'poly',corte:true,pid:S.pid,pts:c.pts.map(q=>T(q[0],q[1])),closed:c.closed,w:lw});return T}
 let STRIP=null,PAGES=[],TR=null;
 function layoutStrip(){
   const s=mmPerPx(),[fx,fy,fx1,fy1]=st.fb,FW=(fx1-fx)*s,FH=(fy1-fy)*s,aw=PLOT-2*MG,cwid=Math.floor(aw/RES);
   const lw=+$('#oLinea').value,k=+$('#oTexto').value,num=$('#mNum').value.trim(),nom=$('#mNom').value.trim(),nm=num?'#'+num:'';
-  const modo='piezas',aviso='';
+  const modo='piezas',aviso=st.plantilla?'Plantilla aproximada. Verifica adornos y medidas antes de cortar.':'';
   const pk=new Pk(cwid),placed=[],warn=[];
   const preMark=(x,y,w,h)=>{for(let j=Math.max(0,Math.floor(y/RES));j<Math.ceil((y+h)/RES);j++){const rr=pk.rows[j]||(pk.rows[j]=new Uint8Array(pk.w));for(let i=Math.max(0,Math.floor(x/RES));i<Math.min(pk.w,Math.ceil((x+w)/RES));i++)if(!rr[i]){rr[i]=1;pk.cnt[j]=(pk.cnt[j]||0)+1}}};TR={drawn:new Set(),labeled:new Set(),sizeErr:0};
   {const NS=Math.min(36,150/(Math.max(4,nm.length)*.72)),wC=Math.max(Math.max(4,nm.length)*NS*.72,72)+4;preMark(0,0,wC,NS+50);preMark(aw-wC,0,wC,NS+50);preMark(aw/2-130,0,260,28)}
@@ -913,7 +1051,7 @@ function layoutStrip(){
   // piezas iguales (o en espejo) del mismo color se dibujan una sola vez
   {const sigs=vis.map(p=>{const S=shapeOf(p),g=new Uint8Array(576);let a=0;for(let j=0;j<24;j++)for(let i=0;i<24;i++){const v=S.F[Math.min(S.bh-1,Math.floor((j+.5)*S.bh/24))*S.bw+Math.min(S.bw-1,Math.floor((i+.5)*S.bw/24))];g[j*24+i]=v;a+=v}return{p,g,ar:S.bw/S.bh,area:p.area}});
    const iou=(A,B,flip)=>{let i=0,u=0;for(let y=0;y<24;y++)for(let x=0;x<24;x++){const a=A[y*24+x],b=B[y*24+(flip?23-x:x)];if(a&&b)i++;if(a||b)u++}return u?i/u:0};
-   for(let i=0;i<sigs.length;i++){const A=sigs[i];if(A.p._dup)continue;const grp=[];for(let j=i+1;j<sigs.length;j++){const B=sigs[j];if(B.p._dup||B.p.color!==A.p.color)continue;if(Math.abs(Math.log(A.ar/B.ar))>.15||Math.abs(Math.log(A.area/B.area))>.2)continue;if(Math.max(iou(A.g,B.g,false),iou(A.g,B.g,true))>=.8){B.p._dup=A.p;grp.push(B.p)}}
+   for(let i=0;i<sigs.length;i++){const A=sigs[i];if(A.p._dup)continue;const grp=[];for(let j=i+1;j<sigs.length;j++){const B=sigs[j];if(B.p._dup||B.p.color!==A.p.color||A.p.capas||B.p.capas||sideless(A.p.name)!==sideless(B.p.name))continue;if(Math.abs(Math.log(A.ar/B.ar))>.15||Math.abs(Math.log(A.area/B.area))>.2)continue;if(Math.max(iou(A.g,B.g,false),iou(A.g,B.g,true))>=.8){B.p._dup=A.p;grp.push(B.p)}}
      if(grp.length){const n=grp.length+1,p=A.p,base=sideless(p.name||'Pieza');const nm=plural(base),col=(p.color||'').toLowerCase(),nota=(p.nota||'').replace(/\bc\/1\b/,'').trim();p._lbl=(p.qty>1||/c\/1/.test(p.nota||''))?`${nm} ${qtyTxt(p.qty)} ${col} c/1 ${nota}`.trim():`${nm} ${qtyTxt(n)} ${col} ${nota}`.trim()}}}
   let list=[];const blocks=[];
   // en la figura armada, las piezas donde no cabe su texto salen también aparte, con su texto debajo
@@ -940,7 +1078,7 @@ function layoutStrip(){
   for(const pl of placed){const ox=MG+(pl.x+1+(pl.sxo||0))*RES,oy=(pl.y+1)*RES;
     if(pl.fig){for(const p of vis)TR.drawn.add(p.id);for(const c of st.chains)body.push({t:'poly',pts:c.pts.map(([x,y])=>[(x-fx)*s+ox,(y-fy)*s+oy]),closed:c.closed,w:lw});
       for(const p of vis){if(p.lr<0)continue;labelItems(p,(p.lx-fx)*s+ox,(p.ly-fy)*s+oy,p.lr*s,k,body)}continue}
-    const n0=body.length,T=drawShape(pl.S,s,ox,oy,pl.rot,lw,body);if(body.length>n0)TR.drawn.add(pl.p.id);
+    const n0=body.length,T=drawShape(pl.S,s,ox,oy,pl.rot,lw,body);if(body.slice(n0).some(i=>i.corte))TR.drawn.add(pl.p.id);
     {let a=1e9,b=-1e9,c=1e9,d=-1e9;for(let q=n0;q<body.length;q++)for(const [x,y] of body[q].pts){a=Math.min(a,x);b=Math.max(b,x);c=Math.min(c,y);d=Math.max(d,y)}const ew=(pl.rot?pl.S.bh:pl.S.bw)*s,eh=(pl.rot?pl.S.bw:pl.S.bh)*s;TR.sizeErr=Math.max(TR.sizeErr,Math.abs(b-a-ew),Math.abs(d-c-eh))}const d=pl.d;if(pl.txt){TR.labeled.add(pl.p.id);const cx=ox+pl.S.bw*s/2,y0=oy+pl.S.bh*s+pl.txt.ts*1.1;pl.txt.ln.forEach((l,j)=>body.push({t:'text',x:cx,y:y0+j*pl.txt.ts*1.2,s:pl.txt.ts,txt:l,a:'middle',b:1,c:[120,128,120]}))}else{const rn=d.rn||[0,0,d.x,d.y];if(labelItems(pl.p,...T(d.x,d.y),d.r*s,k,[],0,0)){const [x,y]=T(d.x,d.y);labelItems(pl.p,x,y,d.r*s,k,body)}else{const rH=(pl.rot?rn[1]:rn[0])*s,rV=(pl.rot?rn[0]:rn[1])*s,useH=rH>=rV;const [x,y]=T(useH!==!!pl.rot?rn[2]:d.x,useH!==!!pl.rot?d.y:rn[3]);labelItems(pl.p,x,y,d.r*s,k,body,rH,rV)}}}
   // encabezado al estilo Gaby's: marca grande arriba; número y logo en las esquinas (las piezas se acomodan entre ellos)
   const head=[],TS=Math.min(28,aw/(set.marca.length*.8)),NS=Math.min(36,150/(Math.max(4,nm.length)*.72)),nmW=Math.max(4,nm.length)*NS*.72;
@@ -1015,6 +1153,9 @@ const EXPORTS={
 /* ---------- Revisión antes de entregar: varios filtros ---------- */
 function checks(){
   const C=[],add=(ok,t,d,fix)=>C.push({ok,t,d,fix}),v=st.pcs.filter(p=>!p.dead&&!p.fondo&&!p.linea).sort((a,b)=>a.num-b.num),S=STRIP,s=mmPerPx();
+  if(st.pendientes?.length)add('err','Falta trazar',st.pendientes.join(', '));
+  const abiertas=S.items.filter(i=>i.corte&&(!i.closed||i.pts.length<3));
+  add(abiertas.length?'err':'ok','Contornos de corte',abiertas.length?'Hay contornos abiertos o incompletos.':'Los contornos de corte trazados están cerrados.');
   // 1. todas las piezas están en el molde
   const faltaDib=v.filter(p=>!S.drawn.has(p.id)),faltaEt=v.filter(p=>!S.labeled.has(p.id));
   add(faltaDib.length||faltaEt.length?'err':'ok','Todas las piezas están en el molde',faltaDib.length||faltaEt.length?`Faltan en el dibujo: ${faltaDib.map(p=>p.num).join(', ')||'ninguna'} · sin etiqueta: ${faltaEt.map(p=>p.num).join(', ')||'ninguna'}`:`${v.length} de ${v.length} piezas dibujadas y con su nombre o número.`);
@@ -1042,6 +1183,7 @@ function checks(){
 let revKind=null;
 const sig=()=>st.pcs.filter(p=>!p.dead&&!p.fondo&&!p.linea).map(p=>p.id+':'+p.name+':'+p.qty+':'+p.color).join('|');
 async function aiReview(){
+  if(st.plantilla)return {ok:'warn',t:'Plantilla de pingüinos ajustada a la foto',d:'Comprueba los detalles, los colores y el número de cortes de cada personaje antes de imprimir.',faltan:[]};
   if(!provider())return{ok:'warn',t:'Revisión con IA',d:'No hay IA configurada, así que nadie comparó la foto con el molde. Configúrala en Ajustes.',faltan:[]};
   const v=st.pcs.filter(p=>!p.dead&&!p.fondo&&!p.linea).sort((a,b)=>a.num-b.num);
   try{const r=await aiJSON(`Eres revisora de calidad de Moldes y Diseños Gaby's. Un molde de fieltro está MAL si le falta aunque sea una pieza de la figura. Imagen 1: foto de la figura terminada. Imagen 2: la misma figura con el contorno de cada pieza del molde en rosa y su número. Etiquetas del molde (${v.length} piezas):\n${v.map(p=>`${p.num}. ${label(p)}`).join('\n')}\nRevisa con cuidado, parte por parte (cabeza, cara, ojos, iris, pupilas, brillos, boca, lengua, mejillas, cuerpo, panza, brazos, patas, accesorios, moños, adornos): ¿hay alguna parte de fieltro en la foto que NO tenga su propio contorno en la imagen 2? ¿Algún nombre, cantidad o color que no corresponda, o con mala ortografía? Responde SOLO JSON {"faltan":["descripción corta de cada parte sin pieza"],"errores":[{"n":3,"problema":"..."}]}. Si todo está bien, listas vacías.`,[await photoBlob(),await overlayBlob()]);
