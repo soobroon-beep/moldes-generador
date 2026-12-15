@@ -1,4 +1,4 @@
-const C='moldes-v18',F=['./','index.html','pesos.js','lectura.js','tacitas.js','capas.js','gorro.js','referencias.js','manifest.webmanifest','icon-192.png','icon-512.png'];
+const C='moldes-v19',F=['./','index.html','pesos.js','lectura.js','tacitas.js','detector.js','objetos.js','regalos.js','capas.js','gorro.js','referencias.js','manifest.webmanifest','icon-192.png','icon-512.png'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(C).then(c=>c.addAll(F)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==C).map(x=>caches.delete(x)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{const u=new URL(e.request.url);if(e.request.method!=='GET'||u.hostname==='api.openai.com')return;

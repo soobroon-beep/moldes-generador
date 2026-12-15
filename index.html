@@ -101,7 +101,7 @@ section.view[hidden]{display:none}
       </select>
       <p id="familiaNota" class="muted" hidden>Para dos pingüinos de frente, con los picos y las patas visibles. Ajusta las piezas base a la foto. Revisa colores, cantidades y adornos.</p>
       <label><input id="autoLocal" type="checkbox" checked> Crear al subir si se reconoce en este dispositivo</label>
-      <p class="muted" id="localNota">Incluye tríos de tacitas con jarra, de frente, con pingüinos, renos o Santa. Las medidas y los adornos son aproximados. Para otros diseños, pulsa Crear molde.</p>
+      <p class="muted" id="localNota">Incluye tríos de tacitas con jarra y personajes de frente con regalos y moño grande (renos, pingüinos o duendes). Las medidas y los adornos son aproximados. Para otros diseños, pulsa Crear molde.</p>
       <button class="pri" id="goPiezas" disabled style="width:100%;min-height:56px;font-size:18px">Crear molde</button>
       <p class="muted" style="margin:8px 0 0">La app busca todas las piezas, les pone nombre y color, arma el molde a tamaño real y lo revisa. Tarda como un minuto.</p>
     </div>
@@ -264,6 +264,9 @@ details.more{margin-top:14px}details.more summary{cursor:pointer;font-weight:700
 <script src="pesos.js"></script>
 <script src="lectura.js"></script>
 <script src="tacitas.js"></script>
+<script src="detector.js"></script>
+<script src="objetos.js"></script>
+<script src="regalos.js"></script>
 <script>
 {
 const $=s=>document.querySelector(s);
@@ -305,8 +308,7 @@ $('#fileIn').addEventListener('change',e=>{const f=e.target.files[0];if(!f)retur
     if(campo.dataset.sugerencia===campo.value)campo.value='';
   }
   if($('#autoLocal').checked&&$('#familia').value==='auto'){
-    const tipo=reconocerFamilia(im);
-    if(tipo==='santa'||(tipo==='pareja'&&medirPareja(im))||(!tipo&&detectarTacitas(im)))crear(true);
+    crear(true);
   }
 };im.src=u});
 $('#mAlto').addEventListener('input',e=>{$('#oAlto').value=e.target.value});
@@ -319,7 +321,7 @@ function crearPlantilla(familia,trio){
   if(familia==='pareja'&&!medidas)return false;
   const scale=950/Math.max(st.img.naturalWidth,st.img.naturalHeight);
   const W=Math.round(st.img.naturalWidth*scale),H=Math.round(st.img.naturalHeight*scale);
-  const piezas=trio?trazarTacitas(trio,W,H,chaikin):familia==='santa'?patronSanta(W,H,chaikin):patronesPareja(medidas,W,H,chaikin);
+  const piezas=familia==='regalos'?patronesRegalo(trio,W,H,chaikin):trio?trazarTacitas(trio,W,H,chaikin):familia==='santa'?patronSanta(W,H,chaikin):patronesPareja(medidas,W,H,chaikin);
   const lab=new Int16Array(W*H).fill(-1);
   for(const [id,p] of piezas.entries()){
     const S=piezaDeCapas(id,p.capas,fillPolys);
@@ -343,12 +345,15 @@ async function crear(soloLocal=false){
     const seleccion=$('#familia').value;
     const familia=seleccion==='auto'?reconocerFamilia(st.img):seleccion;
     const trio=seleccion==='auto'&&!familia?detectarTacitas(st.img):null;
-    const titulo=trio?'Tacitas · '+trio.caras.map(a=>a.tipo).join(', '):familia==='santa'?'Santa':familia==='pareja'?'Cortineros de pingüinos':st.file.name.replace(/\.[^.]+$/,'');
+    const regalos=seleccion==='auto'&&!trio&&!familia?reconocerRegalos(st.img):null;
+    if(soloLocal===true&&!trio&&!regalos&&!familia)return;
+    const titulo=regalos?'Regalos · '+regalos.figuras.map(f=>f.personaje).join(', '):trio?'Tacitas · '+trio.caras.map(a=>a.tipo).join(', '):familia==='santa'?'Santa':familia==='pareja'?'Cortineros de pingüinos':st.file.name.replace(/\.[^.]+$/,'');
     for(const [id,sugerencia] of [['#mNum','Borrador'],['#mNom',titulo]]){
       const campo=$(id);
       if(!campo.value.trim()||campo.dataset.sugerencia===campo.value)campo.value=campo.dataset.sugerencia=sugerencia;
     }
-    if(trio)hecho=crearPlantilla('tacitas',trio);
+    if(regalos)hecho=crearPlantilla('regalos',regalos);
+    else if(trio)hecho=crearPlantilla('tacitas',trio);
     else if(familia==='pareja'||familia==='santa')hecho=crearPlantilla(familia);
     if(soloLocal===true&&!hecho)return;
     if(!hecho&&provider()&&!(await esDibujo())){try{paso('La IA está haciendo el despiece…');const res=await piezasIA();await despieceSAM(res);hecho=true}catch(e){console.warn('despiece IA',e)}}
@@ -1077,7 +1082,7 @@ let STRIP=null,PAGES=[],TR=null;
 function layoutStrip(){
   const s=mmPerPx(),[fx,fy,fx1,fy1]=st.fb,FW=(fx1-fx)*s,FH=(fy1-fy)*s,aw=PLOT-2*MG,cwid=Math.floor(aw/RES);
   const lw=+$('#oLinea').value,k=+$('#oTexto').value,num=$('#mNum').value.trim(),nom=$('#mNom').value.trim(),nm=num?'#'+num:'';
-  const modo='piezas',aviso=st.plantilla==='tacitas'?'Despiece local estimado. Revisa los adornos, las partes ocultas y las cantidades antes de cortar.':st.plantilla?'Plantilla de referencia. Revisa adornos y medidas o selecciona Despiece libre con IA para otro diseño.':'';
+  const modo='piezas',aviso=['regalos','tacitas'].includes(st.plantilla)?'Despiece local estimado. Revisa los adornos, las partes ocultas y las cantidades antes de cortar.':st.plantilla?'Plantilla de referencia. Revisa adornos y medidas o selecciona Despiece libre con IA para otro diseño.':'';
   const pk=new Pk(cwid),placed=[],warn=[];
   const preMark=(x,y,w,h)=>{for(let j=Math.max(0,Math.floor(y/RES));j<Math.ceil((y+h)/RES);j++){const rr=pk.rows[j]||(pk.rows[j]=new Uint8Array(pk.w));for(let i=Math.max(0,Math.floor(x/RES));i<Math.min(pk.w,Math.ceil((x+w)/RES));i++)if(!rr[i]){rr[i]=1;pk.cnt[j]=(pk.cnt[j]||0)+1}}};TR={drawn:new Set(),labeled:new Set(),sizeErr:0};
   {const NS=Math.min(36,150/(Math.max(4,nm.length)*.72)),wC=Math.max(Math.max(4,nm.length)*NS*.72,72)+4;preMark(0,0,wC,NS+50);preMark(aw-wC,0,wC,NS+50);preMark(aw/2-130,0,260,28)}
@@ -1219,7 +1224,7 @@ function checks(){
 let revKind=null;
 const sig=()=>st.pcs.filter(p=>!p.dead&&!p.fondo&&!p.linea).map(p=>p.id+':'+p.name+':'+p.qty+':'+p.color).join('|');
 async function aiReview(){
-  if(st.plantilla)return {ok:'warn',t:st.plantilla==='tacitas'?'Tacitas · reconocimiento local':st.plantilla==='santa'?'Santa con gorro de 27 franjas':'Plantilla de pingüinos ajustada a la foto',d:'Comprueba los detalles, los colores y el número de cortes de cada personaje antes de imprimir.',faltan:[]};
+  if(st.plantilla)return {ok:'warn',t:st.plantilla==='regalos'?'Regalos · verifica listones, adornos y medidas':st.plantilla==='tacitas'?'Tacitas · reconocimiento local':st.plantilla==='santa'?'Santa con gorro de 27 franjas':'Plantilla de pingüinos ajustada a la foto',d:'Comprueba los detalles, los colores y el número de cortes de cada personaje antes de imprimir.',faltan:[]};
   if(!provider())return{ok:'warn',t:'Revisión con IA',d:'No hay IA configurada, así que nadie comparó la foto con el molde. Configúrala en Ajustes.',faltan:[]};
   const v=st.pcs.filter(p=>!p.dead&&!p.fondo&&!p.linea).sort((a,b)=>a.num-b.num);
   try{const r=await aiJSON(`Eres revisora de calidad de Moldes y Diseños Gaby's. Un molde de fieltro está MAL si le falta aunque sea una pieza de la figura. Imagen 1: foto de la figura terminada. Imagen 2: la misma figura con el contorno de cada pieza del molde en rosa y su número. Etiquetas del molde (${v.length} piezas):\n${v.map(p=>`${p.num}. ${label(p)}`).join('\n')}\nRevisa con cuidado, parte por parte (cabeza, cara, ojos, iris, pupilas, brillos, boca, lengua, mejillas, cuerpo, panza, brazos, patas, accesorios, moños, adornos): ¿hay alguna parte de fieltro en la foto que NO tenga su propio contorno en la imagen 2? ¿Algún nombre, cantidad o color que no corresponda, o con mala ortografía? Responde SOLO JSON {"faltan":["descripción corta de cada parte sin pieza"],"errores":[{"n":3,"problema":"..."}]}. Si todo está bien, listas vacías.`,[await photoBlob(),await overlayBlob()]);
