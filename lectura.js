@@ -66,7 +66,7 @@ for(const [i,a] of caras.entries()){
       }
       if(n>=9){inicio=Math.min(inicio,dy);hasta=dy}
     }
-    a.picoLargo=hasta>inicio&&(hasta-inicio)/a.d<.17;
+    a.picoLargo=hasta>inicio&&inicio/a.d<.07;
     const k={'Verde bandera':1,Azul:a.tipo==='Reno'?2:4,Amarillo:3,Rojo:2,Rosa:4}[a.color];
     const estrellas=[];
     if(!central&&k)for(let j=0;j<marcas.length;j++){
