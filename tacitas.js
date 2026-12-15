@@ -8,6 +8,7 @@ function detectarTacitas(im){
   return t;
 }
 function trazarTacitas(t,W,H,suave){
+  const [ox,oy,sx,sy]=t.marco||[0,0,1,1];
   const piezas=[],negro='Negro',blanco='Blanco',rojo='Rojo',amarillo='Amarillo',cafe='Café',piel='Carne';
   const radial=(n,radio)=>Array.from({length:n},(_,i)=>{
     const ang=i*2*Math.PI/n-Math.PI/2;
@@ -23,7 +24,7 @@ function trazarTacitas(t,W,H,suave){
     const centro=idx===1,reno=a.tipo==='Reno',santa=a.tipo==='Santa',gorro=santa||(!reno&&a.gorro);
     const D=a.d,X=a.x,Y=a.y;
     function pieza(nombre,color,cant,x,y,w,h,perfil=ovalo,iter=3,nota=''){
-      const puntos=perfil.map(([u,v])=>[(X+(x+w*u/100)*D/100)*W/t.w,(Y+(y+h*v/100)*D/100)*H/t.h]);
+      const puntos=perfil.map(([u,v])=>[ox*W+(X+(x+w*u/100)*D/100)*W*sx/t.w,oy*H+(Y+(y+h*v/100)*D/100)*H*sy/t.h]);
       const p={nombre:nombre+' '+(idx+1),color,cant,nota,capas:[perfil===ovalo?puntos:suave(puntos,true,iter)],guias:[]};
       piezas.push(p);
       return p;
@@ -33,15 +34,16 @@ function trazarTacitas(t,W,H,suave){
     const borde=((centro ? .25 : .61)*t.h-Y)*100/D;
     const jarra=[[16,0],[84,0],[81,13],[89,27],[104,62],[98,86],[75,100],[25,100],[2,86],[-4,62],[11,27],[19,13]];
     const taza=[[0,3],[20,0],[80,0],[100,3],[98,52],[85,90],[72,100],[28,100],[15,90],[2,52]];
-    const recipiente=pieza(centro?'Jarra':'Tacita',a.color,2,-ancho/2,borde,ancho,alto,centro?jarra:taza,3,'Rellenar');
-    const asaColor=centro?(a.color==='Rosa'?'Rosa':rojo):a.color;
+    const tela=centro&&a.color==='Rosa'?'Rosa brisa':a.color;
+    const recipiente=pieza(centro?'Jarra':'Tacita',tela,2,-ancho/2,borde,ancho,alto,centro?jarra:taza,3,'Rellenar');
+    const asaColor=centro&&tela==='Amarillo'?rojo:tela;
     if(centro){
       const asaAlta=[[5,32],[14,19],[48,-4],[83,9],[101,61],[88,130],[50,181],[44,140],[39,136],[56,117],[77,70],[64,40],[45,30],[17,54]];
       const asaLarga=[[0,25],[40,-3],[80,15],[101,76],[95,141],[28,243],[44,200],[4,151],[50,132],[70,79],[54,28],[15,42]];
       pieza('Asa jarra',asaColor,2,ancho*.29,borde,ancho*.37,ancho*.37,a.asaEstrecha?asaLarga:asaAlta);
     }else pieza('Asa taza',asaColor,2,idx?ancho*.38:-ancho*.68,borde+alto*.04,ancho*.3,alto*.75,idx?asa:espejo(asa));
     const perfilBase=[[7,0],[26,6],[52,11],[81,6],[96,0],[103,13],[73,20],[57,21],[22,20],[2,13]];
-    pieza(centro?'Base jarra':'Base taza',centro&&a.color==='Amarillo'?'Mostaza':a.color,2,-ancho*.35,borde+alto*.88,ancho*.7,ancho*.7,perfilBase);
+    pieza(centro?'Base jarra':'Base taza',centro&&a.color==='Amarillo'?'Mostaza':tela,2,-ancho*.35,borde+alto*.88,ancho*.7,ancho*.7,perfilBase);
     if(centro&&a.color==='Amarillo'){
       pieza('Pico jarra','Mostaza',2,-ancho*.64,borde,ancho*.3,alto*.64,[[0,6],[40,-6],[91,17],[100,100],[57,80],[48,34]]);
       pieza('Tapa','Mostaza',1,-ancho*.34,borde-19,ancho*.68,22,[[0,100],[12,34],[50,-14],[88,34],[100,100]]);
@@ -79,6 +81,8 @@ function trazarTacitas(t,W,H,suave){
         pieza('Guante',rojo,1,x-13,48,26,21);
       }else if(reno)pieza('Pezuña',cafe,1,x-12,36,24,18);
     }
+    if(centro&&a.adornosLaterales&&santa)
+      pieza('Estrella',amarillo,a.adornosLaterales,-65,19,16,16,estrella,1);
     if(centro&&a.hojas){
       if(a.color==='Rosa'){
         pieza('Regalo',rojo,2,2,65,17,16,caja,1);
@@ -91,6 +95,11 @@ function trazarTacitas(t,W,H,suave){
       pieza('Cereza',rojo,24,-22,63,8,8);
     }
     if(reno){
+      if(a.lazo){
+        const x=34*a.lazo;
+        const moño=pieza('Moño',rojo,2,x-17,-58,34,21,[[0,0],[50,36],[100,0],[100,100],[50,64],[0,100]],2);
+        guiar(moño,pieza('Centro moño',rojo,1,x-4,-51,8,8));
+      }
       if(centro){
         pieza('Bufanda','Verde bandera',2,-43,32,86,19,banda);
         pieza('Caída bufanda','Verde bandera',2,6,45,21,31,caja,1);
@@ -135,7 +144,7 @@ function trazarTacitas(t,W,H,suave){
       pieza('Hebilla',amarillo,2,-8,48,16,15,caja,1);
     }
     const ojo=pieza('Ojo',santa?negro:blanco,2,-25,-10,santa?11:18,santa?12:22);
-    const doble=(p,q)=>q.guias.push(p.capas[0],p.capas[0].map(([x,y])=>[2*X*W/t.w-x,y]));
+    const doble=(p,q)=>q.guias.push(p.capas[0],p.capas[0].map(([x,y])=>[2*(ox*W+X*W*sx/t.w)-x,y]));
     doble(ojo,rostro);
     if(!santa){
       const iris=pieza('Iris',reno?cafe:'Azul',2,-23,-7,14,17);

@@ -1,11 +1,36 @@
 // Clasificación local por ventanas. Ningún número de modelo interviene.
 function leerTrio(im){
-  const ratio=im.naturalWidth/im.naturalHeight;
+  const W=im.naturalWidth,H=im.naturalHeight;
+  let izquierda=0,arriba=0,ancho=W,alto=H;
+  // Recortar únicamente franjas casi uniformes. Conservar el marco para las guías.
+  if(W/H<1.12||W/H>1.85){
+    const mini=document.createElement('canvas');
+    mini.width=mini.height=180;
+    const ctx=mini.getContext('2d');
+    ctx.drawImage(im,0,0,180,180);
+    const pix=ctx.getImageData(0,0,180,180).data;
+    const limite=(vertical,inverso)=>{
+      for(let i=0;i<84;i++){
+        let cambios=0;
+        for(let j=1;j<180;j++){
+          const q=inverso?179-i:i;
+          const a=4*(vertical?q*180+j:j*180+q),b=a-(vertical?4:720);
+          if(Math.abs(pix[a]-pix[b])+Math.abs(pix[a+1]-pix[b+1])+Math.abs(pix[a+2]-pix[b+2])>55)cambios++;
+        }
+        if(cambios>=6)return i/180;
+      }
+      return 0;
+    };
+    izquierda=W*limite(false,false);arriba=H*limite(true,false);
+    ancho=W-izquierda-W*limite(false,true);alto=H-arriba-H*limite(true,true);
+    if(ancho<W*.38||alto<H*.24)return null;
+  }
+  const ratio=ancho/alto;
   if(ratio<1.12||ratio>1.85)return null;
   const c=document.createElement('canvas'),w=c.width=360,h=c.height=Math.round(w/ratio);
   const ctx=c.getContext('2d');
   ctx.imageSmoothingQuality='high';
-  ctx.drawImage(im,0,0,w,h);
+  ctx.drawImage(im,izquierda,arriba,ancho,alto,0,0,w,h);
   const rgb=ctx.getImageData(0,0,w,h).data;
   const stride=w+1, sum=new Float32Array(stride*(h+1)*4);
   for(let y=0;y<h;y++)for(let x=0;x<w;x++){
@@ -19,7 +44,7 @@ function leerTrio(im){
   const caras=[];
   for(let centro=60;centro<w;centro+=120){
     let mejor={score:-Infinity};
-    for(let d=64;d<=104;d+=8)for(let y=Math.round(h*.28);y<h*.54;y+=4)
+    for(let d=64;d<=104;d+=8)for(let y=Math.round(h*.28);y<h*.57;y+=4)
     for(let x=centro-20;x<=centro+20;x+=4){
       const l=x-d/2,t=y-Math.round(.48*d),s=d/8;
       if(l<0||t<0||l+d>w||t+d>h)continue;
@@ -40,11 +65,16 @@ for(const [i,a] of caras.entries()){
     const central=i===1;
     const votos={}, marcas=new Uint8Array(w*h);
     let rojos=0,verdes=0;
+    const lazo=[0,0], estrellasLaterales=[0,0];
     for(let y=0;y<h;y++)for(let x=Math.max(0,a.x-55);x<=Math.min(w-1,a.x+55);x++){
       const j=y*w+x,r=rgb[4*j],g=rgb[4*j+1],b=rgb[4*j+2];
       const rojo=r>105&&r>g*1.8&&r>b*1.95;
       const verde=g>r*1.08&&g>b*1.18;
       if(y<a.y-a.d*.37&&y>a.y-a.d*.72&&Math.abs(x-a.x)<a.d*.5&&rojo)rojos++;
+      if(y>a.y-.78*a.d&&y<a.y-.34*a.d&&Math.abs(x-a.x)>.18*a.d&&Math.abs(x-a.x)<.55*a.d&&r>140&&r>g*3.3&&r>b*2.5)
+        lazo[Number(x>a.x)]++;
+      if(central&&y>h*.45&&y<h*.59&&Math.abs(x-a.x)>a.d*.48&&r>190&&g>158&&b<100)
+        estrellasLaterales[Number(x>a.x)]++;
       if(central&&y>h*.6&&y<h*.8&&verde)verdes++;
       if(y<h*.64||y>h*.84||Math.abs(x-a.x)>46)continue;
       const dorado=r>150&&g>90&&g>1.6*b&&r>g*1.06;
@@ -56,6 +86,8 @@ for(const [i,a] of caras.entries()){
     a.color=Object.keys(votos).sort((x,y)=>votos[y]-votos[x])[0];
     a.gorro=rojos>320&&(!central||a.tipo==='Santa');
     a.hojas=verdes>120;
+    a.lazo=!central&&a.tipo==='Reno'&&Math.max(...lazo)>.019*a.d*a.d?(lazo[0]>lazo[1]?-1:1):0;
+    a.adornosLaterales=estrellasLaterales.filter(n=>n>14).length;
     // Extensión de la zona naranja bajo los ojos, relativa al tamaño de la cabeza.
     let hasta=0,inicio=Infinity;
     for(let dy=1;dy<a.d*.36;dy++){
@@ -80,7 +112,7 @@ for(const [i,a] of caras.entries()){
           cola.push(vecino);marcas[vecino]=0;
         }
       }
-      if(cola.length>=32&&max-min>=6&&bot-top>=5&&max-min<22&&bot-top<22)
+      if(cola.length>=(a.color==="Rojo"?14:28)&&max-min>=5&&bot-top>=4&&max-min<22&&bot-top<22)
         estrellas.push([(min+max)/2,(top+bot)/2,max-min]);
     }
     a.estrellas=estrellas;
@@ -104,5 +136,5 @@ for(const [i,a] of caras.entries()){
     }
   }
 
-  return {caras,w,h,rgb};
+  return {caras,w,h,rgb,marco:[izquierda/W,arriba/H,ancho/W,alto/H]};
 }
