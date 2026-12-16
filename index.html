@@ -95,6 +95,7 @@ section.view[hidden]{display:none}
       <label for="familia">Tipo de despiece</label>
       <select id="familia">
         <option value="auto">Automático según la foto</option>
+        <option value="galleta">Corona de galleta con moño y vela · 918</option>
         <option value="formas">Formas por color · fondo liso, sin conexión</option>
         <option value="libre">Despiece libre con IA</option>
         <option value="santa">Cara de Santa con gorro de gala · 27 franjas</option>
@@ -103,6 +104,7 @@ section.view[hidden]{display:none}
       <p id="familiaNota" class="muted" hidden>Para dos pingüinos de frente, con los picos y las patas visibles. Ajusta las piezas base a la foto. Revisa colores, cantidades y adornos.</p>
       <label><input id="autoLocal" type="checkbox" checked> Crear al subir si se reconoce en este dispositivo</label>
       <p class="muted" id="localNota">Incluye tríos de tacitas con jarra y personajes de frente con regalos y moño grande (renos, pingüinos o duendes). También reconoce siluetas de color sobre fondo liso. Las medidas y los adornos son aproximados. Para otros diseños, pulsa Crear molde.</p>
+      <p role="alert" id="sinMolde" hidden></p>
       <button class="pri" id="goPiezas" disabled style="width:100%;min-height:56px;font-size:18px">Crear molde</button>
       <p class="muted" style="margin:8px 0 0">La app busca todas las piezas, les pone nombre y color, arma el molde a tamaño real y lo revisa. Tarda como un minuto.</p>
     </div>
@@ -270,6 +272,7 @@ details.more{margin-top:14px}details.more summary{cursor:pointer;font-weight:700
 <script src="formas.js"></script>
 <script src="reconstruir.js"></script>
 <script src="regalos.js"></script>
+<script src="corona.js"></script>
 <script>
 {
 const $=s=>document.querySelector(s);
@@ -280,7 +283,7 @@ const tick=()=>new Promise(r=>setTimeout(r,30));
 const LS={get(k,d){try{const v=localStorage.getItem('gabys_'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('gabys_'+k,JSON.stringify(v))}catch(e){toast('No se pudo guardar en este dispositivo')}}};
 
 /* ---------- Paleta de fieltros ---------- */
-const BASE=[['Negro','#1c1c1c'],['Blanco','#f7f7f5'],['Marfil','#efe4c8'],['Carne','#f1c5a2'],['Beige','#d8c09a'],['Rojo','#c8102e'],['Rojo navidad','#9e1320'],['Vino','#6a1a2b'],['Rosa','#f2a3bf'],['Rosa brisa','#f6c4d3'],['Rosa mexicano','#e2007a'],['Fiusha','#c4177f'],['Lila','#c0a3d6'],['Morado','#6a3f9e'],['Arándano','#4a2a58'],['Azul','#1f5fbf'],['Azul cielo','#89c6ea'],['Azul neón','#2aa6ff'],['Azul marino','#1b2a4a'],['Turquesa','#18b0aa'],['Verde agua','#9bd7c1'],['Verde limón','#98c93a'],['Verde bandera','#1e7a39'],['Verde pino','#1c4b33'],['Amarillo','#f5d016'],['Amarillo girasol','#f3a400'],['Naranja','#ef742b'],['Café','#6a4126'],['Café claro','#a77b54'],['Gris','#9a9a9a'],['Gris Oxford','#484848'],['Mostaza','#d39a1b'],['Dorado','#c8a23a'],['Plateado','#bfc3c7'],['Verde','#2e8b3a'],['Camello','#b07a45'],['Piedra','#d9cdb8'],['Arena','#e3cfa6'],['Verde lima','#b5d334'],['Estampado','#c75b7a']];
+const BASE=[['Negro','#1c1c1c'],['Blanco','#f7f7f5'],['Marfil','#efe4c8'],['Carne','#f1c5a2'],['Beige','#d8c09a'],['Rojo','#c8102e'],['Rojo navidad','#9e1320'],['Vino','#6a1a2b'],['Rosa','#f2a3bf'],['Rosa brisa','#f6c4d3'],['Rosa mexicano','#e2007a'],['Fiusha','#c4177f'],['Lila','#c0a3d6'],['Morado','#6a3f9e'],['Arándano','#4a2a58'],['Azul','#1f5fbf'],['Azul cielo','#89c6ea'],['Azul neón','#2aa6ff'],['Azul marino','#1b2a4a'],['Turquesa','#18b0aa'],['Verde agua','#9bd7c1'],['Verde limón','#98c93a'],['Verde bandera','#1e7a39'],['Verde pino','#1c4b33'],['Amarillo','#f5d016'],['Amarillo girasol','#f3a400'],['Naranja','#ef742b'],['Café','#6a4126'],['Café claro','#a77b54'],['Gris','#9a9a9a'],['Gris Oxford','#484848'],['Mostaza','#d39a1b'],['Dorado','#c8a23a'],['Plateado','#bfc3c7'],['Verde','#2e8b3a'],['Camello','#b07a45'],['Piedra','#d9cdb8'],['Arena','#e3cfa6'],['Verde lima','#b5d334'],['Estampado','#c75b7a'],['Amarillo pálido','#faed90'],['Azul eléctrico','#004bff']];
 let extra=LS.get('extra',[]); // [nombre,hex]
 let learned=LS.get('cerebro',[]); // [{n,lab}]
 const LIN=new Float32Array(256);for(let i=0;i<256;i++){const c=i/255;LIN[i]=c<=0.04045?c/12.92:Math.pow((c+0.055)/1.055,2.4)}
@@ -305,7 +308,7 @@ function show(v){if(v==='molde'&&st.pcs.length){setTimeout(()=>{const C=checks()
 $('#steps').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if((b.dataset.v==='piezas'||b.dataset.v==='molde')&&!st.pcs.length){toast('Primero sube una foto');return}show(b.dataset.v)});
 
 /* ---------- Paso 1: foto ---------- */
-$('#fileIn').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;const u=URL.createObjectURL(f);const im=new Image();im.onload=()=>{st.img=im;st.file=f;$('#dropTxt').innerHTML='';const t=document.createElement('img');t.src=u;t.alt='Foto de la figura';$('#dropTxt').append(t);$('#goPiezas').disabled=false;
+$('#fileIn').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;const u=URL.createObjectURL(f);const im=new Image();im.onload=()=>{st.img=im;st.file=f;limpiarResultado();$('#sinMolde').hidden=true;$('#dropTxt').innerHTML='';const t=document.createElement('img');t.src=u;t.alt='Foto de la figura';$('#dropTxt').append(t);$('#goPiezas').disabled=false;
   for(const id of ['#mNum','#mNom']){
     const campo=$(id);
     if(campo.dataset.sugerencia===campo.value)campo.value='';
@@ -325,7 +328,7 @@ function crearPlantilla(familia,trio){
   if(familia==='pareja'&&!medidas)return false;
   const scale=950/Math.max(st.img.naturalWidth,st.img.naturalHeight);
   const W=familia==='formas'?trio.w:Math.round(st.img.naturalWidth*scale),H=familia==='formas'?trio.h:Math.round(st.img.naturalHeight*scale);
-  const piezas=familia==='formas'?trio.piezas:familia==='regalos'?patronesRegalo(trio,W,H,chaikin):trio?trazarTacitas(trio,W,H,chaikin):familia==='santa'?patronSanta(W,H,chaikin):patronesPareja(medidas,W,H,chaikin);
+  const piezas=familia==='galleta'?coronaGalleta(trio,W,H,chaikin):familia==='formas'?trio.piezas:familia==='regalos'?patronesRegalo(trio,W,H,chaikin):trio?trazarTacitas(trio,W,H,chaikin):familia==='santa'?patronSanta(W,H,chaikin):patronesPareja(medidas,W,H,chaikin);
   cargarCapas(W,H,piezas);
   st.plantilla=familia;
   if(familia==='formas'){suggest(true);refresh()}
@@ -342,7 +345,24 @@ function cargarCapas(W,H,piezas){
   }
   cargarPiezas(lab,W,H,piezas);
 }
+function limpiarResultado(){
+  st.pcs=[];st.undo=[];st.sel=-1;st.rev=null;st.plantilla=false;STRIP=null;PAGES=[];
+}
+function rechazarFoto(mensaje){
+  limpiarResultado();busy('');show('foto');
+  $('#sinMolde').textContent=mensaje;
+  $('#sinMolde').hidden=false;
+  $('#sinMolde').scrollIntoView({block:'center'});
+  return false;
+}
+function fragmentada(piezas,N){
+  // Solo regiones sin identificar. No eliminar detalles pequeños de capas conocidas.
+  const zonas=piezas.filter(p=>!p.dead&&!p.fondo&&!p.linea);
+  const diminutas=zonas.filter(p=>p.area<N*.0015).length;
+  return zonas.length>65||diminutas>=12&&diminutas>zonas.length*.4;
+}
 async function crear(soloLocal=false){
+  $('#sinMolde').hidden=true;
   if(!st.img)return toast('Primero sube la foto');
   if($('#familia').value==='pareja'&&!medirPareja(st.img))return toast('No pude localizar ambos picos y patas. Prueba con una foto de frente.');
   const paso=t=>{busy(t)};
@@ -350,7 +370,9 @@ async function crear(soloLocal=false){
     let det=+$('#sD').value,hecho=false;
 
     const seleccion=$('#familia').value;
-    const familia=seleccion==='auto'?reconocerFamilia(st.img):seleccion;
+    const registro=['auto','galleta'].includes(seleccion)?localizarGalleta(st.img):null;
+    if(!registro&&seleccion==='galleta')return rechazarFoto('No localicé los ojos, el moño y la vela. Usa la foto frontal de la corona completa.');
+    const familia=registro?'galleta':seleccion==='auto'?reconocerFamilia(st.img):seleccion;
     const trio=seleccion==='auto'&&!familia?detectarTacitas(st.img):null;
     const regalos=seleccion==='auto'&&!trio&&!familia?reconocerRegalos(st.img):null;
     const plano=(!trio&&!regalos&&!familia)||seleccion==='formas'?formas.leer(st.img,seleccion==='formas'):null;
@@ -359,21 +381,22 @@ async function crear(soloLocal=false){
     st.plantilla=false;st.pendientes=[];st.sinRecortador=false;
   $('#oAlto').value=$('#mAlto').value;st.matEdit=false;st.insEdit=false;st.rev=null;$('#oMat').value='';$('#oIns').value='';
 
-    const titulo=regalos?'Regalos · '+regalos.figuras.map(f=>f.personaje).join(', '):trio?'Tacitas · '+trio.caras.map(a=>a.tipo).join(', '):familia==='santa'?'Santa':familia==='pareja'?'Cortineros de pingüinos':st.file.name.replace(/\.[^.]+$/,'');
+    const titulo=registro?'Corona de galleta con vela':regalos?'Regalos · '+regalos.figuras.map(f=>f.personaje).join(', '):trio?'Tacitas · '+trio.caras.map(a=>a.tipo).join(', '):familia==='santa'?'Santa':familia==='pareja'?'Cortineros de pingüinos':st.file.name.replace(/\.[^.]+$/,'');
     for(const [id,sugerencia] of [['#mNum','Borrador'],['#mNom',titulo]]){
       const campo=$(id);
       if(!campo.value.trim()||campo.dataset.sugerencia===campo.value)campo.value=campo.dataset.sugerencia=sugerencia;
     }
-    if(plano)hecho=crearPlantilla('formas',plano);
+    if(registro)hecho=crearPlantilla('galleta',registro);
+    else if(plano)hecho=crearPlantilla('formas',plano);
     else if(regalos)hecho=crearPlantilla('regalos',regalos);
     else if(trio)hecho=crearPlantilla('tacitas',trio);
     else if(familia==='pareja'||familia==='santa')hecho=crearPlantilla(familia);
     if(soloLocal===true&&!hecho)return;
     if(!hecho&&provider()&&!(await esDibujo())){try{paso('La IA está haciendo el despiece…');const res=await piezasIA();await despieceSAM(res);hecho=true}catch(e){console.warn('despiece IA',e)}}
-    if(!hecho){await segment({det});if(provider()){paso('La IA está viendo la figura y nombrando cada pieza…');await nombrar()}}
+    if(!hecho){if(await segment({det})===false)return;if(provider()){paso('La IA está viendo la figura y nombrando cada pieza…');await nombrar()}}
     paso('Armando el molde a tamaño real…');await tick();buildMolde();
     paso('Revisando que no falte ninguna pieza…');let C=await fullReview(true);
-    if(!hecho&&st.rev.ai.faltan.length&&det<10){det=Math.min(10,det+1);paso('Faltaban piezas: buscando con más detalle…');await segment({det});if(provider())await nombrar();buildMolde();paso('Revisando otra vez…');C=await fullReview(true)}
+    if(!hecho&&st.rev.ai.faltan.length&&det<10){det=Math.min(10,det+1);paso('Faltaban piezas: buscando con más detalle…');if(await segment({det})===false)return;if(provider())await nombrar();buildMolde();paso('Revisando otra vez…');C=await fullReview(true)}
     if(hecho&&!st.plantilla){
       const pendientes=[...new Set([...st.pendientes,...st.rev.ai.faltan])];
       if(pendientes.length){
@@ -436,9 +459,36 @@ async function segment(opt={}){
     for(const [n,e] of adj[b]){if(n===a)continue;const ea=adj[a].get(n);if(ea){ea[0]+=e[0];ea[1]+=e[1]}else adj[a].set(n,[e[0],e[1]]);const en=adj[n];const eb=en.get(b);en.delete(b);const x=en.get(a);if(x){x[0]+=eb[0];x[1]+=eb[1]}else en.set(a,[eb[0],eb[1]])}
     adj[a].delete(b);adj[b]=new Map();
     for(const [n,e] of adj[a])hpush([cost(a,n,e),a,n,ver[a],ver[n]])}
+  // Reunir variaciones de luz y textura con su zona vecina si comparten
+  // color y no hay una costura marcada. Mantener los contrastes fuertes.
+  if(alive.reduce((a,b)=>a+b,0)>45){
+    for(let a=0;a<nr;a++){
+      if(!alive[a]||S[a*4+3]>N*.008)continue;
+      let destino=-1,menor=26;
+      for(const [b,e] of adj[a]){
+        if(!alive[b]||S[b*4+3]<=S[a*4+3]||e[0]/e[1]>68)continue;
+        const valor=cost(a,b,e);
+        if(valor<menor){menor=valor;destino=b}
+      }
+      if(destino>=0)unirZona(a,destino);
+    }
+  }
+  function unirZona(a,best){
+    for(let t=0;t<4;t++)S[best*4+t]+=S[a*4+t];
+    alive[a]=0;par[a]=best;
+    for(const [n,e] of adj[a]){
+      if(n===best)continue;
+      for(const [i,j] of [[best,n],[n,best]]){
+        const edge=adj[i].get(j);
+        if(edge){edge[0]+=e[0];edge[1]+=e[1]}else adj[i].set(j,e.slice());
+      }
+      adj[n].delete(a);
+    }
+    adj[best].delete(a);
+  }
   // pedacitos que quedaron muy chicos: con el vecino de orilla más débil
   for(let a=0;a<nr;a++){if(!alive[a]||S[a*4+3]>=minA)continue;let best=-1,bg=1e9;for(const [n,e] of adj[a]){const g=e[0]/e[1];if(alive[n]&&g<bg){bg=g;best=n}}if(best<0)continue;
-    for(let t=0;t<4;t++)S[best*4+t]+=S[a*4+t];alive[a]=0;par[a]=best;for(const [n,e] of adj[a]){if(n===best)continue;const eb=adj[best].get(n);if(eb){eb[0]+=e[0];eb[1]+=e[1]}else adj[best].set(n,[e[0],e[1]]);const en=adj[n];en.delete(a);const x=en.get(best);if(x){x[0]+=e[0];x[1]+=e[1]}else en.set(best,[e[0],e[1]])}adj[best].delete(a)}
+    unirZona(a,best)}
   const find=k=>{while(par[k]!==k){par[k]=par[par[k]];k=par[k]}return k};
   const tB=60,tC=T;
   const idOf=new Map(),pix=new Int32Array(N);for(let i=0;i<N;i++){const r=find(lab0[i]);let id=idOf.get(r);if(id==null){id=idOf.size;idOf.set(r,id)}pix[i]=id}
@@ -464,6 +514,9 @@ async function segment(opt={}){
    // 7. líneas de bordado (pestañas, boca): regiones muy delgadas → se dibujan como guía, no como pieza
    const perim=new Int32Array(P.length);for(let i=0;i<N;i++){const x0=i%W,a=pix[i];if(x0===0||x0===W-1||i<W||i>=N-W||pix[i-1]!==a||pix[i+1]!==a||pix[i-W]!==a||pix[i+W]!==a)perim[a]++}
    for(const p of P)if(!p.fondo&&p.area<N*.03&&p.area/Math.max(1,perim[p.id])<1.25&&p.area>4)p.linea=true}
+  if(fragmentada(st.pcs,N)||!st.pcs.some(p=>!p.fondo&&!p.linea&&!p.dead)){
+    return rechazarFoto('No pude separar las piezas completas del fondo y los detalles. Prueba con una foto de frente, sin letreros, sobre un fondo liso que contraste. Si tienes un dibujo de contornos, también puedes subirlo.');
+  }
   st.labOrig=st.lab.slice();renumber();geometry();const sg=suggest();refresh();busy('');
   return sg;
 }
@@ -596,7 +649,10 @@ $('#tUndo').addEventListener('click',()=>{const u=st.undo.pop();if(!u)return;st.
 $('#tUnir').addEventListener('click',()=>{if(st.sel<0)return;st.joining=!st.joining;$('#tUnir').textContent=st.joining?'Ahora toca la otra pieza…':'Unir con otra pieza'});
 $('#tFondo').addEventListener('click',()=>{const p=st.pcs[st.sel];if(!p)return;snap();p.fondo=!p.fondo;renumber();refresh()});
 for(const [s,v] of [['#sK','#sKv'],['#sD','#sDv']])$(s).addEventListener('input',()=>{$(v).textContent=$(s).value});
-$('#reSeg').addEventListener('click',segment);
+$('#reSeg').addEventListener('click',()=>{
+  if(st.plantilla)return toast('Conservé las capas completas. Para cambiar el reconocimiento, vuelve a Foto y elige el tipo de despiece.');
+  segment();
+});
 
 const qtyTxt=q=>q==1?'1 pza':q+' pzas';
 const label=p=>p._lbl||[p.name||('Pieza '+p.num),qtyTxt(p.qty),(p.color||'').toLowerCase(),p.nota].filter(Boolean).join(' ');
@@ -1217,7 +1273,7 @@ let STRIP=null,PAGES=[],TR=null;
 function layoutStrip(){
   const s=mmPerPx(),[fx,fy,fx1,fy1]=st.fb,FW=(fx1-fx)*s,FH=(fy1-fy)*s,aw=PLOT-2*MG,cwid=Math.floor(aw/RES);
   const lw=+$('#oLinea').value,k=+$('#oTexto').value,num=$('#mNum').value.trim(),nom=$('#mNom').value.trim(),nm=num?'#'+num:'';
-  const modo='piezas',aviso=st.plantilla==='formas'?'Trazado local. Comprueba las siluetas y las cantidades.':['regalos','tacitas'].includes(st.plantilla)?'Despiece local estimado. Revisa los adornos, las partes ocultas y las cantidades antes de cortar.':st.plantilla?'Plantilla de referencia. Revisa adornos y medidas o selecciona Despiece libre con IA para otro diseño.':'';
+  const modo='piezas',aviso=st.plantilla==='galleta'?'Corona de galleta · plantilla 918 ajustada a la foto. Revisa la escala y las piezas ocultas antes de cortar.':st.plantilla==='formas'?'Trazado local. Comprueba las siluetas y las cantidades.':['regalos','tacitas'].includes(st.plantilla)?'Despiece local estimado. Revisa los adornos, las partes ocultas y las cantidades antes de cortar.':st.plantilla?'Plantilla de referencia. Revisa adornos y medidas o selecciona Despiece libre con IA para otro diseño.':'';
   const pk=new Pk(cwid),placed=[],warn=[];
   const preMark=(x,y,w,h)=>{for(let j=Math.max(0,Math.floor(y/RES));j<Math.ceil((y+h)/RES);j++){const rr=pk.rows[j]||(pk.rows[j]=new Uint8Array(pk.w));for(let i=Math.max(0,Math.floor(x/RES));i<Math.min(pk.w,Math.ceil((x+w)/RES));i++)if(!rr[i]){rr[i]=1;pk.cnt[j]=(pk.cnt[j]||0)+1}}};TR={drawn:new Set(),labeled:new Set(),sizeErr:0};
   {const NS=Math.min(36,150/(Math.max(4,nm.length)*.72)),wC=Math.max(Math.max(4,nm.length)*NS*.72,72)+4;preMark(0,0,wC,NS+50);preMark(aw-wC,0,wC,NS+50);preMark(aw/2-130,0,260,28)}
@@ -1360,7 +1416,7 @@ function checks(){
 let revKind=null;
 const sig=()=>st.pcs.filter(p=>!p.dead&&!p.fondo&&!p.linea).map(p=>p.id+':'+p.name+':'+p.qty+':'+p.color).join('|');
 async function aiReview(){
-  if(st.plantilla)return {ok:'warn',t:st.plantilla==='formas'?'Siluetas por color · revisa las capas':st.plantilla==='regalos'?'Regalos · verifica listones, adornos y medidas':st.plantilla==='tacitas'?'Tacitas · reconocimiento local':st.plantilla==='santa'?'Santa con gorro de 27 franjas':'Plantilla de pingüinos ajustada a la foto',d:'Comprueba los detalles, los colores y el número de cortes de cada personaje antes de imprimir.',faltan:[]};
+  if(st.plantilla)return {ok:'warn',t:st.plantilla==='galleta'?'Corona de galleta · comprueba letras, glaseado y medidas':st.plantilla==='formas'?'Siluetas por color · revisa las capas':st.plantilla==='regalos'?'Regalos · verifica listones, adornos y medidas':st.plantilla==='tacitas'?'Tacitas · reconocimiento local':st.plantilla==='santa'?'Santa con gorro de 27 franjas':'Plantilla de pingüinos ajustada a la foto',d:'Comprueba los detalles, los colores y el número de cortes de cada personaje antes de imprimir.',faltan:[]};
   if(!provider())return{ok:'warn',t:'Revisión con IA',d:'No hay IA configurada, así que nadie comparó la foto con el molde. Configúrala en Ajustes.',faltan:[]};
   const v=st.pcs.filter(p=>!p.dead&&!p.fondo&&!p.linea).sort((a,b)=>a.num-b.num);
   try{const r=await aiJSON(`Eres revisora de calidad de Moldes y Diseños Gaby's. Un molde de fieltro está MAL si le falta aunque sea una pieza de la figura. Imagen 1: foto de la figura terminada. Imagen 2: la misma figura con el contorno de cada pieza del molde en rosa y su número. Etiquetas del molde (${v.length} piezas):\n${v.map(p=>`${p.num}. ${label(p)}`).join('\n')}\nRevisa con cuidado, parte por parte (cabeza, cara, ojos, iris, pupilas, brillos, boca, lengua, mejillas, cuerpo, panza, brazos, patas, accesorios, moños, adornos): ¿hay alguna parte de fieltro en la foto que NO tenga su propio contorno en la imagen 2? ¿Algún nombre, cantidad o color que no corresponda, o con mala ortografía? Responde SOLO JSON {"faltan":["descripción corta de cada parte sin pieza"],"errores":[{"n":3,"problema":"..."}]}. Si todo está bien, listas vacías.`,[await photoBlob(),await overlayBlob()]);
@@ -1375,7 +1431,7 @@ function renderRev(C){const errs=C.filter(c=>c.ok==='err').length,w=C.filter(c=>
 async function runExport(kind){if(!st.pcs.length)return toast('Primero crea un molde');revKind=kind;buildMolde();
   if(st.rev&&st.rev.sig===sig()){const C=checks();C.push(st.rev.ai);renderRev(C);if(!C.some(c=>c.ok==='err'))return doExport()}
   busy('Revisando el molde…');try{await fullReview()}finally{busy('')}$('#rev').hidden=false}
-async function doExport(){$('#rev').hidden=true;busy('Preparando el archivo…');await tick();try{const ok=await EXPORTS[revKind]();if(ok!==false){rememberModel();toast('Listo. Lo aprendí para el próximo molde.')}}catch(e){console.error(e);toast('Algo falló al crear el archivo')}finally{busy('')}}
+async function doExport(){if(!st.pcs.length||!STRIP)return toast('Primero crea un molde');$('#rev').hidden=true;busy('Preparando el archivo…');await tick();try{const ok=await EXPORTS[revKind]();if(ok!==false){rememberModel();toast('Listo. Lo aprendí para el próximo molde.')}}catch(e){console.error(e);toast('Algo falló al crear el archivo')}finally{busy('')}}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-fix]');if(!b)return;if(b.dataset.fix==='ort'){for(const p of st.pcs){if(p.name)p.name=fixText(p.name);if(p.nota)p.nota=fixText(p.nota)}list()}if(b.dataset.fix==='mat'){st.matEdit=false}buildMolde();const C=checks();if(st.rev)C.push(st.rev.ai);renderRev(C)});
 $('#revX').addEventListener('click',()=>{$('#rev').hidden=true});
 $('#revGo').addEventListener('click',doExport);
