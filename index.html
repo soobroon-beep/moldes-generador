@@ -268,6 +268,7 @@ details.more{margin-top:14px}details.more summary{cursor:pointer;font-weight:700
 <script src="detector.js"></script>
 <script src="objetos.js"></script>
 <script src="formas.js"></script>
+<script src="reconstruir.js"></script>
 <script src="regalos.js"></script>
 <script>
 {
@@ -325,6 +326,12 @@ function crearPlantilla(familia,trio){
   const scale=950/Math.max(st.img.naturalWidth,st.img.naturalHeight);
   const W=familia==='formas'?trio.w:Math.round(st.img.naturalWidth*scale),H=familia==='formas'?trio.h:Math.round(st.img.naturalHeight*scale);
   const piezas=familia==='formas'?trio.piezas:familia==='regalos'?patronesRegalo(trio,W,H,chaikin):trio?trazarTacitas(trio,W,H,chaikin):familia==='santa'?patronSanta(W,H,chaikin):patronesPareja(medidas,W,H,chaikin);
+  cargarCapas(W,H,piezas);
+  st.plantilla=familia;
+  if(familia==='formas'){suggest(true);refresh()}
+  return true;
+}
+function cargarCapas(W,H,piezas){
   const lab=new Int16Array(W*H).fill(-1);
   for(const [id,p] of piezas.entries()){
     const S=piezaDeCapas(id,p.capas,fillPolys);
@@ -334,9 +341,6 @@ function crearPlantilla(familia,trio){
     }
   }
   cargarPiezas(lab,W,H,piezas);
-  st.plantilla=familia;
-  if(familia==='formas'){suggest(true);refresh()}
-  return true;
 }
 async function crear(soloLocal=false){
   if(!st.img)return toast('Primero sube la foto');
@@ -352,7 +356,7 @@ async function crear(soloLocal=false){
     const plano=(!trio&&!regalos&&!familia)||seleccion==='formas'?formas.leer(st.img,seleccion==='formas'):null;
     if(seleccion==='formas'&&!plano)return toast('Faltan zonas de color uniforme. Prueba una foto de frente con un fondo liso que contraste.');
     if(soloLocal===true&&!trio&&!regalos&&!familia&&!plano)return;
-    st.plantilla=false;st.pendientes=[];
+    st.plantilla=false;st.pendientes=[];st.sinRecortador=false;
   $('#oAlto').value=$('#mAlto').value;st.matEdit=false;st.insEdit=false;st.rev=null;$('#oMat').value='';$('#oIns').value='';
 
     const titulo=regalos?'Regalos · '+regalos.figuras.map(f=>f.personaje).join(', '):trio?'Tacitas · '+trio.caras.map(a=>a.tipo).join(', '):familia==='santa'?'Santa':familia==='pareja'?'Cortineros de pingüinos':st.file.name.replace(/\.[^.]+$/,'');
@@ -385,7 +389,7 @@ async function crear(soloLocal=false){
 
 /* ---------- Segmentación ---------- */
 async function segment(opt={}){
-  if(!st.img)return;st.sam=false;st.plantilla=false;st.pendientes=[];busy('Buscando las piezas por su silueta…');await tick();
+  if(!st.img)return;st.sam=false;st.plantilla=false;st.pendientes=[];st.sinRecortador=false;busy('Buscando las piezas por su silueta…');await tick();
   const MAX=1000,im=st.img,sc=Math.min(1,MAX/Math.max(im.naturalWidth,im.naturalHeight));
   const W=Math.max(8,Math.round(im.naturalWidth*sc)),H=Math.max(8,Math.round(im.naturalHeight*sc));
   const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(im,0,0,W,H);
@@ -810,7 +814,7 @@ Reglas del despiece de Gaby:
 - Lo que es una sola pieza aunque tenga bordados, lentejuelas o costuras es UNA pieza.
 - No incluyas letras, logos, marcas de agua, el fondo ni la pared.
 Para cada pieza da SIEMPRE "caja":[x0,y0,x1,y1] (el rectángulo justo, en PORCENTAJE, donde se ve la pieza; para óvalos y círculos la caja es la del óvalo completo aunque esté tapado) y "puntos": 1 a 5 puntos [x,y] en PORCENTAJE de la foto (0-100) que caigan DENTRO de esa pieza, bien repartidos en piezas grandes y lejos de las orillas; y si ayuda, "no": puntos que NO son de esa pieza.
-"forma": "aro" (pieza en forma de dona, como una corona), "circulo", "ovalo", "rectangulo" (tiras: bufandas, listones, bandas) o null.
+"forma": "aro" (pieza en forma de dona, como una corona), "circulo", "ovalo", "rectangulo" (tiras: bufandas, listones, bandas) o null. Si es aro, incluye además "hueco":[x0,y0,x1,y1] en porcentaje para el borde interior.
 "completar": false si la pieza va tal cual se ve (no está tapada por nada: cuernos, estrellas, galletas, adornos); "recto" si lo tapado se cierra con una línea recta (un gorro tapado por su orilla); si no, no lo pongas.
 "suma": true cuando Gaby dibuja una pieza completa que es la suma de otras (el gorro completo hecho de franjas): va JUSTO ANTES de sus partes (todas seguidas), con su caja, y se arma juntando esas piezas.
 "partes": true cuando la pieza es de varios pedazos de colores distintos (bufanda de parches), así cada punto se recorta y se juntan.
@@ -829,9 +833,8 @@ Ya existen: ${existentes.map(p=>p.name).join(', ')}. Para cada pieza que puedas 
   const faltan=new Set(pendientes);
   for(const pc of respuesta.piezas){
     if(!faltan.has(pc?.nombre))continue;
-    const puntos=capaVectorial(pc.contorno,st.W,st.H);
-    if(!puntos)continue;
-    const capas=[chaikin(puntos,true,2)];
+    const capas=trazadoDeclarado(pc,st.W,st.H);
+    if(!capas)continue;
     const id=st.pcs.length;
     if(!piezaDeCapas(id,capas,fillPolys).F.some(Boolean))continue;
     st.pcs.push({id,dead:false,name:pc.nombre,qty:Math.max(1,Math.min(200,Math.round(+pc.cantidad)||1)),
@@ -840,7 +843,52 @@ Ya existen: ${existentes.map(p=>p.name).join(', ')}. Para cada pieza que puedas 
   }
   st.pendientes=[...faltan];stats(false);renumber();refresh();
 }
+// Mantener el inventario aunque no se pueda iniciar el recortador.
+function trazadoDeclarado(pc,W,H){
+  const borde=capaVectorial(pc.contorno,W,H);
+  if(borde&&pc.forma!=='aro')return [chaikin(borde,true,2)];
+  if(!Array.isArray(pc.caja)||pc.caja.length!==4||!pc.caja.every(v=>Number.isFinite(v)&&v>=0&&v<=100))return null;
+  const [a,b,c,d]=pc.caja;
+  const x0=Math.min(a,c)*W/100,x1=Math.max(a,c)*W/100,y0=Math.min(b,d)*H/100,y1=Math.max(b,d)*H/100;
+  const x=(x0+x1)/2,y=(y0+y1)/2,rx=(x1-x0)/2,ry=(y1-y0)/2;
+  if(Math.min(rx,ry)<1)return null;
+  if(pc.forma==='rectangulo')return [[[x0,y0],[x1,y0],[x1,y1],[x0,y1]]];
+  if(!['circulo','ovalo','aro'].includes(pc.forma))return null;
+  const r=pc.forma==='circulo'?Math.min(rx,ry):rx,s=pc.forma==='circulo'?r:ry;
+  const curva=Array.from({length:96},(_,i)=>[x+r*Math.cos(i*Math.PI/48),y+s*Math.sin(i*Math.PI/48)]);
+  if(pc.forma==='aro'){
+    const hueco=trazadoDeclarado({forma:'ovalo',caja:pc.hueco},W,H);
+    if(!hueco||!hueco[0].every(([u,v])=>Math.hypot((u-x)/rx,(v-y)/ry)<.98))return null;
+    return [curva,hueco[0]];
+  }
+  return [curva];
+}
+function rescatarCapas(res){
+  const escala=Math.min(1,1000/Math.max(st.img.naturalWidth,st.img.naturalHeight));
+  const W=Math.round(st.img.naturalWidth*escala),H=Math.round(st.img.naturalHeight*escala);
+  const piezas=[],pendientes=[];
+  for(const pc of res.piezas){
+    const capas=trazadoDeclarado(pc,W,H);
+    const nombre=fixText(String(pc.nombre||'Pieza')).slice(0,60);
+    if(!capas||!piezaDeCapas(0,capas,fillPolys).F.some(Boolean)){pendientes.push(nombre);continue}
+    piezas.push({nombre,color:String(pc.color||''),cant:Math.max(1,Math.min(200,Math.round(+pc.cantidad)||1)),nota:String(pc.nota||'').slice(0,60),capas});
+  }
+  if(!piezas.length)return false;
+  cargarCapas(W,H,piezas);
+  st.pendientes=pendientes;st.sinRecortador=true;
+  return true;
+}
+
 async function despieceSAM(res){
+  res.piezas=res.piezas.filter(p=>p&&typeof p==='object');
+  if(!res.piezas.length)throw new Error('Sin piezas');
+  try{await recortarInventario(res)}
+  catch(error){
+    if(!rescatarCapas(res))throw error;
+    console.warn('Trazado alternativo',error);
+  }
+}
+async function recortarInventario(res){
   busy('Cargando el recortador de siluetas (la primera vez tarda)…');await samLoad();
   const im=st.img,sc=Math.min(1,1100/Math.max(im.naturalWidth,im.naturalHeight)),W=Math.round(im.naturalWidth*sc),H=Math.round(im.naturalHeight*sc);
   const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');x.drawImage(im,0,0,W,H);const rgba=x.getImageData(0,0,W,H).data;
@@ -848,8 +896,16 @@ async function despieceSAM(res){
   const BG=new Int32Array(W*H);{let bgId=0;const isB=i=>{const r=rgba[i*4],g=rgba[i*4+1],b=rgba[i*4+2],mx=Math.max(r,g,b),mn=Math.min(r,g,b);return mn>165&&mx-mn<34};const seen=new Uint8Array(W*H);
     for(let s0=0;s0<W*H;s0++){if(seen[s0]||!isB(s0))continue;const comp=[s0],q=[s0];seen[s0]=1;let edge=false;while(q.length){const i=q.pop(),X=i%W,Y=(i/W)|0;if(X===0||Y===0||X===W-1||Y===H-1)edge=true;for(const j of [X>0?i-1:-1,X<W-1?i+1:-1,Y>0?i-W:-1,Y<H-1?i+W:-1])if(j>=0&&!seen[j]&&isB(j)){seen[j]=1;q.push(j);comp.push(j)}}
       if(edge||comp.length>W*H*.005){bgId++;for(const i of comp)BG[i]=bgId}}}
-  SAMRGBA=rgba;busy('Viendo la foto…');const E=await samEmbed(im);const N=W*H,lab=new Int16Array(N).fill(-1),raws=[],info=[];const P=a=>(a||[]).filter(v=>Array.isArray(v)&&v.length===2).map(([px,py])=>[Math.max(0,Math.min(W-1,px*W/100)),Math.max(0,Math.min(H-1,py*H/100))]);
-  for(let k=0;k<res.piezas.length;k++){const pc=res.piezas[k];busy(`Recortando piezas… ${k+1} de ${res.piezas.length}`);await tick();const pos=P(pc.puntos);if(!pos.length){raws.push(new Uint8Array(N));info.push(null);continue}
+  SAMRGBA=rgba;busy('Viendo la foto…');const E=await samEmbed(im);const N=W*H,lab=new Int16Array(N).fill(-1),raws=[],info=[];const P=a=>(Array.isArray(a)?a:[]).filter(v=>Array.isArray(v)&&v.length===2&&v.every(Number.isFinite)).map(([px,py])=>[Math.max(0,Math.min(W-1,px*W/100)),Math.max(0,Math.min(H-1,py*H/100))]);
+  for(let k=0;k<res.piezas.length;k++){const pc=res.piezas[k];busy(`Recortando piezas… ${k+1} de ${res.piezas.length}`);await tick();const pos=P(pc.puntos);if(!pos.length){
+      const capas=trazadoDeclarado(pc,W,H);
+      if(!capas){raws.push(new Uint8Array(N));info.push(null);continue}
+      const m=fillPolys(capas,0,0,W,H);raws.push(m);
+      for(let i=0;i<N;i++)if(m[i])lab[i]=k;
+      info.push({nombre:fixText(String(pc.nombre||'Pieza')).slice(0,60),cant:Math.max(1,Math.min(200,Math.round(+pc.cantidad)||1)),
+        color:String(pc.color||''),nota:String(pc.nota||'').slice(0,60),capas});
+      continue;
+    }
     let bx=null;if(Array.isArray(pc.caja)&&pc.caja.length===4&&pc.caja.every(v=>isFinite(+v))){const [a0,b0,a1,b1]=pc.caja.map(Number),pd=Math.min(1.5,.08*Math.min(Math.abs(a1-a0),Math.abs(b1-b0)));bx=[Math.max(0,(Math.min(a0,a1)-pd)*W/100),Math.max(0,(Math.min(b0,b1)-pd)*H/100),Math.min(W-1,(Math.max(a0,a1)+pd)*W/100),Math.min(H-1,(Math.max(b0,b1)+pd)*H/100)]}
     let m;if(pc.por_color){const z=Array.isArray(pc.zona)&&pc.zona.length===4?pc.zona.map((v,i)=>v*(i%2?H:W)/100):null;m=colorMask(rgba,W,H,pos,z)}
     else if(pc.partes){m=new Uint8Array(N);for(const pt of pos){const mm=await samSeg(E,W,H,[pt],P(pc.no));for(let i=0;i<N;i++)if(mm[i])m[i]=1}
@@ -882,13 +938,36 @@ async function despieceSAM(res){
   for(let k=0;k<res.piezas.length;k++){const pc=res.piezas[k];if(!pc||pc.suma!==true||!info[k]||!Array.isArray(pc.caja))continue;const [a0,b0,a1,b1]=pc.caja.map(Number),X0=Math.min(a0,a1)*W/100,X1=Math.max(a0,a1)*W/100,Y0=Math.min(b0,b1)*H/100,Y1=Math.max(b0,b1)*H/100;
     const m=new Uint8Array(N);let any=false;for(let j=k+1;j<raws.length;j++){if(!info[j])continue;const r=raws[j];let n=0,inn=0;for(let i=0;i<N;i++)if(r[i]){n++;const x=i%W,y=(i/W)|0;if(x>=X0&&x<=X1&&y>=Y0&&y<=Y1)inn++}if(n&&inn/n>.75){any=true;for(let i=0;i<N;i++)if(r[i])m[i]=1}else if(n)break}
     if(any){holes(m,W,H);for(let i=0;i<N;i++){if(raws[k][i]&&!m[i]&&lab[i]===k)lab[i]=-1;if(m[i]&&lab[i]<0)lab[i]=k}raws[k]=m}}
-  for(let k=0;k<info.length;k++){if(!info[k])continue;const a=raws[k];info[k].encima=[];for(let j=k+1;j<info.length;j++){if(!info[j])continue;let inter=0,aj=0;const b=raws[j];for(let i=0;i<N;i++){if(b[i]){aj++;if(a[i])inter++}}if(aj&&inter/aj>.3)info[k].encima.push(j)}}
+  // Contar coincidencias solo en la intersección de ambas cajas.
+  const limites=raws.map(m=>{
+    let l=W,r=-1,t=H,b=-1,n=0;
+    for(let i=0;i<N;i++)if(m[i]){
+      const x=i%W,y=Math.floor(i/W);
+      l=Math.min(l,x);r=Math.max(r,x);t=Math.min(t,y);b=Math.max(b,y);n++;
+    }
+    return {l,r,t,b,n};
+  });
+  for(let k=0;k<info.length;k++){
+    if(!info[k])continue;
+    const a=limites[k];info[k].encima=[];
+    for(let j=k+1;j<info.length;j++){
+      const b=limites[j];
+      if(!info[j]||!b.n||a.r<b.l||b.r<a.l||a.b<b.t||b.b<a.t)continue;
+      let inter=0;
+      for(let y=Math.max(a.t,b.t);y<=Math.min(a.b,b.b);y++)
+      for(let x=Math.max(a.l,b.l);x<=Math.min(a.r,b.r);x++){
+        const i=y*W+x;
+        if(raws[k][i]&&raws[j][i])inter++;
+      }
+      if(inter/b.n>.3)info[k].encima.push(j);
+    }
+  }
   {// lo que se lista después y toca a una pieza va encima de ella (la lista va de atrás hacia adelante)
     const cnt=new Map();for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=y*W+x,a=lab[i];if(a<0)continue;for(const j of [x<W-1?i+1:-1,y<H-1?i+W:-1]){if(j<0)continue;const b=lab[j];if(b<0||b===a)continue;const key=Math.min(a,b)*4096+Math.max(a,b);cnt.set(key,(cnt.get(key)||0)+1)}}
     for(const [key,c] of cnt){const k=Math.floor(key/4096),j=key%4096;if(c<12||!info[k]||!info[j])continue;const P=info[k];if(P.completar===false||P.forma==='aro'||P.forma==='rectangulo'||info[j].rep)continue;if(!P.encima.includes(j))P.encima.push(j)}}
   // lo que se lista después y queda dentro de la caja de una pieza (la cabeza con sus ojos, el cuerpo con la panza y las patas) va encima de ella
   for(let k=0;k<res.piezas.length;k++){const pc=res.piezas[k],P=info[k];if(!P||!Array.isArray(pc.caja)||P.completar===false||P.forma==='aro'||P.forma==='rectangulo')continue;const [a0,b0,a1,b1]=pc.caja.map(Number),X0=Math.min(a0,a1)*W/100,X1=Math.max(a0,a1)*W/100,Y0=Math.min(b0,b1)*H/100,Y1=Math.max(b0,b1)*H/100;
-    for(let j=k+1;j<raws.length;j++){if(!info[j]||info[j].rep||P.encima.includes(j))continue;const r=raws[j];let n=0,inn=0;for(let y=0;y<H;y++)for(let x=0;x<W;x++){if(!r[y*W+x])continue;n++;if(x>=X0&&x<=X1&&y>=Y0&&y<=Y1)inn++}if(n&&inn/n>=.8){// y que toque a la pieza o a algo de lo que ya lleva encima (un adorno suelto que cae en la caja no cuenta)
+    for(let j=k+1;j<raws.length;j++){if(!info[j]||info[j].rep||P.encima.includes(j))continue;const r=raws[j],lim=limites[j];if(!lim.n||lim.l>X1||lim.r<X0||lim.t>Y1||lim.b<Y0)continue;let n=0,inn=0;for(let y=lim.t;y<=lim.b;y++)for(let x=lim.l;x<=lim.r;x++){if(!r[y*W+x])continue;n++;if(x>=X0&&x<=X1&&y>=Y0&&y<=Y1)inn++}if(n&&inn/n>=.8){// y que toque a la pieza o a algo de lo que ya lleva encima (un adorno suelto que cae en la caja no cuenta)
       const grp=[k,...P.encima];let touch=false;for(let y=1;y<H-1&&!touch;y++)for(let x=1;x<W-1;x++){const i=y*W+x;if(!r[i])continue;for(const q of [i-2,i+2,i-2*W,i+2*W]){if(q<0||q>=N)continue;for(const g of grp)if(raws[g]&&raws[g][q]){touch=true;break}if(touch)break}if(touch)break}
       if(touch)P.encima.push(j)}}}
   // La etiqueta visible desaparece cuando las capas delanteras cubren toda la base.
@@ -897,6 +976,7 @@ async function despieceSAM(res){
   for(let k=0;k<info.length;k++){
     if(!info[k])continue;
     const pc=res.piezas[k],raw=raws[k];
+    if(!visibles[k]&&!info[k].capas&&!raw.some(Boolean))info[k].capas=trazadoDeclarado(pc,W,H);
     const contorno=capaVectorial(pc.contorno,W,H);
     if(contorno&&pc.forma!=='aro'){
       const curva=chaikin(contorno,true,2);
@@ -963,7 +1043,7 @@ function completeLoop(raw,isReal,sg,recto){
   // raw: contorno en píxeles; isReal: si ese tramo es orilla propia de la pieza (no de lo que la tapa)
   let q=resample(raw,true,1);const fl=q.map(pt=>{let bi=0,bd=1e9;return pt}),n0=raw.length;
   const flags=[];{let j=0;for(const pt of q){let bd=1e9,bi=j;for(let k=-3;k<=40;k++){const t=((j+k)%n0+n0)%n0,d=(raw[t][0]-pt[0])**2+(raw[t][1]-pt[1])**2;if(d<bd){bd=d;bi=t}}j=bi;flags.push(isReal[bi])}}
-  q=gauss(q,true,sg);{const s0=flags.findIndex(f=>f);if(s0>0){q=q.slice(s0).concat(q.slice(0,s0));const f2=flags.slice(s0).concat(flags.slice(0,s0));flags.length=0;flags.push(...f2)}}const n=q.length;{// pedacitos sueltos de orilla "real" entre partes tapadas hacen bultos: se tratan como tapados
+  q=gauss(q,true,sg*.68);{const s0=flags.findIndex(f=>f);if(s0>0){q=q.slice(s0).concat(q.slice(0,s0));const f2=flags.slice(s0).concat(flags.slice(0,s0));flags.length=0;flags.push(...f2)}}const n=q.length;{// pedacitos sueltos de orilla "real" entre partes tapadas hacen bultos: se tratan como tapados
     const minL=Math.max(14,n*.025);let k0=flags.findIndex(f=>!f);if(k0>=0){for(let k=0;k<n;k++){const i=(k0+k)%n;if(flags[i]&&!flags[(i-1+n)%n]){let e=i,L=0;while(flags[e%n]&&L<n){e++;L++}if(L<minL)for(let t=0;t<L;t++)flags[(i+t)%n]=false}}}}
   const real=q.filter((_,i)=>flags[i]);if(real.length<n*.06||real.length===n)return null;
   // tramos tapados
@@ -975,7 +1055,7 @@ function completeLoop(raw,isReal,sg,recto){
     st0=0;
   }
   for(let k=0;k<n;k++){const i=(st0+k)%n;if(!flags[i]&&(k===0||flags[(i-1+n)%n])){let e=i;while(!flags[(e+1)%n])e=(e+1)%n;runs.push([i,e])}}
-  let e=recto?null:fitConic(real);if(e){const errs=real.map(pt=>ellErr(e,pt)).sort((a,b)=>a-b);if(errs[Math.floor(errs.length*.8)]>.09||!Number.isFinite(e.a+e.b)||Math.max(e.a,e.b)>n)e=null}
+  let e=recto?null:fitConic(real);if(e){const errs=real.map(pt=>ellErr(e,pt)).sort((a,b)=>a-b);if(errs[Math.floor(errs.length*.8)]>.03||!Number.isFinite(e.a+e.b)||Math.max(e.a,e.b)>n)e=null}
   const rep=new Map();
   for(const [a,b] of runs){const A=q[(a-1+n)%n],B=q[(b+1)%n],len=((b-a+n)%n)+1;if(len<5)continue;const mid=q[(a+Math.floor(len/2))%n];let seg=null;
     if(e){const t1=ellAng(e,A),t2=ellAng(e,B);const mk=dir=>{let d=t2-t1;if(dir>0){while(d<=0)d+=2*Math.PI}else{while(d>=0)d-=2*Math.PI}const m=Math.max(8,Math.round(Math.abs(d)*Math.max(e.a,e.b)));const out=[];for(let i=1;i<m;i++)out.push(ellPt(e,t1+d*i/m));return out};
@@ -993,10 +1073,23 @@ function completeLoop(raw,isReal,sg,recto){
       const P0=q[prev],P3=q[next];const ta=[A[0]-P0[0],A[1]-P0[1]],tb=[P3[0]-B[0],P3[1]-B[1]],na=Math.hypot(...ta)||1,nb=Math.hypot(...tb)||1;
       const [k1,k2]=controlesDeCorte(ta,tb,[B[0]-A[0],B[1]-A[1]]);
       const c1=[A[0]+ta[0]/na*L*k1,A[1]+ta[1]/na*L*k1],c2=[B[0]-tb[0]/nb*L*k2,B[1]-tb[1]/nb*L*k2],m=Math.max(8,Math.round(L*1.3));seg=[];for(let i=1;i<m;i++){const t=i/m,u=1-t;seg.push([u*u*u*A[0]+3*u*u*t*c1[0]+3*u*t*t*c2[0]+t*t*t*B[0],u*u*u*A[1]+3*u*u*t*c1[1]+3*u*t*t*c2[1]+t*t*t*B[1]])}}
+    if(!recto&&len>n*.16){
+      const red=tramoAprendido(q,flags,a,b);
+      if(red&&seg.length>2){
+        const mezcla=Math.max(0,Math.min(.72,(len/n-.16)*6));
+        const p=[A,...red,B];
+        seg=seg.map(([x,y],i)=>{
+          const t=(i+1)/(seg.length+1),u=t*10,j=Math.floor(u),v=u-j;
+          const m=mezcla*Math.min(1,t*8,(1-t)*8);
+          return [x*(1-m)+m*((1-v)*p[j][0]+v*p[j+1][0]),y*(1-m)+m*((1-v)*p[j][1]+v*p[j+1][1])];
+        });
+      }
+    }
+
     rep.set(a,[b,seg])}
   const out=[];for(let i=0;i<n;){if(rep.has(i)){const [b,seg]=rep.get(i);out.push(...seg);if(b<i)break;i=b+1}else{out.push(q[i]);i++}}
   // si el tramo daba la vuelta al inicio, quitar puntos ya cubiertos
-  return smoothPath(out,true,sg*.5)}
+  return smoothPath(out,true,sg*.48)}
 function shapeOf(p){if(p.capas)return piezaDeCapas(p.id,p.capas,fillPolys);const {W,lab:pix}=st;
   // ¿q va delante de p? (lo dice la IA con "encima"; si no, la pieza más rodeada por la otra va delante)
   const P=st.pcs,front=q=>{const Q=P[q];if(!Q||Q.dead)return false;if(Q.fondo)return false;if((p.encima||[]).includes(q)||(ABS&&ABS[p.id]||[]).includes(q))return true;if((Q.encima||[]).includes(p.id)||(ABS&&ABS[q]||[]).includes(p.id))return false;
@@ -1236,6 +1329,7 @@ const EXPORTS={
 /* ---------- Revisión antes de entregar: varios filtros ---------- */
 function checks(){
   const C=[],add=(ok,t,d,fix)=>C.push({ok,t,d,fix}),v=st.pcs.filter(p=>!p.dead&&!p.fondo&&!p.linea).sort((a,b)=>a.num-b.num),S=STRIP,s=mmPerPx();
+  if(st.sinRecortador)add('warn','Revisar siluetas estimadas','El recortador no respondió. Se conservaron los contornos y formas declarados en el inventario.');
   if(st.pendientes?.length)add('err','Falta trazar',st.pendientes.join(', '));
   const abiertas=S.items.filter(i=>i.corte&&(!i.closed||i.pts.length<3));
   add(abiertas.length?'err':'ok','Contornos de corte',abiertas.length?'Hay contornos abiertos o incompletos.':'Los contornos de corte trazados están cerrados.');

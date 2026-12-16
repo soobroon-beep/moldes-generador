@@ -6,6 +6,12 @@ function localizarObjetos(im){
   const ctx=c.getContext('2d');
   ctx.imageSmoothingQuality='high';ctx.drawImage(im,0,0,w,h);
   const pix=ctx.getImageData(0,0,w,h).data,step=(w+1)*5;
+  // Ajustar la exposición con las luces altas de cada foto.
+  const luces=[];
+  for(let i=0;i<pix.length;i+=32)luces.push(Math.max(pix[i],pix[i+1],pix[i+2]));
+  luces.sort((a,b)=>a-b);
+  const factor=Math.min(1.28,Math.max(1,248/Math.max(1,luces[Math.floor(luces.length*.97)])));
+  if(factor>1.03)for(let i=0;i<pix.length;i+=4)for(let k=0;k<3;k++)pix[i+k]*=factor;
   const sum=new Float64Array(step*(h+1));
   for(let y=0;y<h;y++)for(let x=0;x<w;x++){
     const off=(y*w+x)*4,r=pix[off],g=pix[off+1],b=pix[off+2];
@@ -51,7 +57,7 @@ function localizarObjetos(im){
   const figuras=[];
   for(const cara of ojos){
     const {x,y,d}=cara;
-    const [lazo]=ventanas(x-.32*d,y+.78*d,x+.32*d,y+2.32*d,d*.64,d*1.45,[filtrosObjetos[3]],.51);
+    const [lazo]=ventanas(x-.32*d,y+.96*d,x+.32*d,y+2.32*d,d*.64,d*1.45,[filtrosObjetos[3]],.51);
     if(lazo&&lazo.score+cara.score>1.26)figuras.push({cara,lazo});
   }
   return {w,h,pix,ojos,figuras:figuras.sort((a,b)=>a.cara.x-b.cara.x)};

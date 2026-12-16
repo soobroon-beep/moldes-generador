@@ -45,6 +45,15 @@ function reconocerRegalos(im){
     f.moño=color(alas,['Negro','Marfil']);
     f.centro=color(medir(l.x,l.y,b*.07,b*.08),['Negro'],f.moño);
     f.base=color(voto(dos(.48,.46,.09,.22)),['Negro']);
+    if(f.base==='Rosa'){
+      let crema=0,total=0;
+      for(const dir of [-1,1])for(let v=.25;v<.68;v+=.025)for(let u=.39;u<.57;u+=.025){
+        const i=(Math.round(l.y+b*v)*w+Math.round(l.x+dir*b*u))*4;
+        if(pix[i]>140&&pix[i+1]>pix[i]*.74&&pix[i+2]>100)crema++;
+        total++;
+      }
+      if(crema>total*.51)f.base='Marfil';
+    }
     f.gorro=color(medir(c.x,c.y-a*.475,a*.26,a*.105),['Negro','Marfil']);
     f.banda=color(medir(c.x,c.y-a*.32,a*.31,a*.055),['Negro'],f.gorro);
     f.bufanda=color(medir(c.x,c.y+a*.39,a*.3,a*.06),['Negro'],f.gorro);
