@@ -98,7 +98,7 @@ class Recortador{
 /* ---------- Motor completo ---------- */
 const PROMPT_ESTILO=`Trabajas en el taller "Moldes y Diseños Gaby's": figuras de fieltro que se arman encimando piezas cortadas. De la foto de una figura terminada sacas el DESPIECE: la lista de piezas de fieltro que hay que cortar.`;
 class Motor{
-  constructor({img,ses,pedir,aviso,colores,ejemplos,correcciones,nombre,colorDe,silutas}){Object.assign(this,{img,pedir,aviso,colores,ejemplos,correcciones,nombre,colorDe});
+  constructor({img,ses,pedir,aviso,colores,ejemplos,correcciones,nombre,colorDe,silutas,banco}){Object.assign(this,{img,pedir,aviso,colores,ejemplos,correcciones,nombre,colorDe,banco});this.refs=[];
     const k=1200/Math.max(img.naturalWidth,img.naturalHeight);this.W=Math.round(img.naturalWidth*k);this.H=Math.round(img.naturalHeight*k);this.R=new Recortador(img,this.W,this.H,ses,aviso);this.S=silutas||null;this.log=[];this.dudas=[]}
   anota(t){this.log.push(t);console.log('[motor] '+t)}
   async ia(prompt,blobs,valida){let e;for(let i=0;i<3;i++){try{const r=await this.pedir(prompt+(i&&e&&e.code==='invalid_json'?'\nOJO: tu respuesta anterior no era JSON válido o venía incompleta. Responde sólo el JSON.':''),blobs);if(valida&&!valida(r))throw{code:'invalid_json'};return r}
@@ -143,10 +143,10 @@ CAMPOS de cada pieza
 - orilla_de: sólo para "ondas": id de la base que rodea; si no, 0.
 - tapada: true si otra pieza le tapa una parte o la foto la corta.
 - igual_a: id de la pieza igual que ya pusiste, o 0.
-${this.ejemplos?`Así ha nombrado Gaby en moldes anteriores:\n${this.ejemplos}\n`:''}${this.correcciones?`Correcciones de Gaby: ${this.correcciones}\n`:''}Responde SOLO JSON:
+${this.refTexto(3,'Úsalos para saber en qué piezas partimos este tipo de figura, cómo se llaman y cuántas se cortan.')}${this.ejemplos?`Así ha nombrado Gaby en moldes anteriores:\n${this.ejemplos}\n`:''}${this.correcciones?`Correcciones de Gaby: ${this.correcciones}\n`:''}Responde SOLO JSON:
 {"piezas":[{"id":1,"figura":"Muñeca","nombre":"Cara","color":"Carne","cantidad":1,"nota":"","recortes":[14],"caja":[120,300,410,620],"forma":"libre","orilla_de":0,"tapada":true,"igual_a":0}],"bordados":[{"nombre":"Cejas","sobre":1,"recortes":[40,41]}],"fondo":[1,2]}`;
     this.aviso('Filtro 2 · La IA está reconociendo cada pieza…');const gl=this.lienzo(0,0,this.W,this.H,1400);this.regla(gl);const limpia=await this.blob(gl,.9);
-    const r=await this.ia(prompt,[limpia,...await this.hojas(marcas)],r=>r&&Array.isArray(r.piezas)&&r.piezas.length>1);
+    const r=await this.ia(prompt,[limpia,...await this.hojas(marcas),...this.refIm(3)],r=>r&&Array.isArray(r.piezas)&&r.piezas.length>1);
     this.P=[];this.bord=[];this.fondo=new Set((r.fondo||[]).map(Number));const porId=new Map();
     for(const p of r.piezas)if(p&&p.nombre){const q=this.nueva(p);porId.set(+p.id,q);this.P.push(q)}
     r.piezas.forEach(p=>{const q=porId.get(+p.id);if(!q)return;q.igual=porId.get(+p.igual_a)||null;if(q.igual===q)q.igual=null;q.base=porId.get(+p.orilla_de)||null});
@@ -201,8 +201,8 @@ Responde SOLO JSON: {"numeros":[{"n":12,"es":"parte","de":3},{"n":30,"es":"pieza
   colorDeMasc(m){if(!this.px){const g=this.lienzo(0,0,this.W,this.H,this.W>this.H?this.W:this.H);this.px=g.getImageData(0,0,this.W,this.H).data}const c=[[],[],[]],paso=Math.max(1,Math.floor(m.F.length/3000));for(let i=0;i<m.F.length;i+=paso)if(m.F[i]){const X=i%m.w+m.x,Y=((i/m.w)|0)+m.y;if(X<0||Y<0||X>=this.W||Y>=this.H)continue;const j=(Y*this.W+X)*4;for(let k=0;k<3;k++)c[k].push(this.px[j+k])}return c[0].length?c.map(a=>a.sort((x,y)=>x-y)[a.length>>1]):null}
   // un punto de la foto sólo puede ser de una pieza: si dos se lo pelean, gana la del color que corresponde
   reparte(l=this.P){const dif=(a,b)=>a&&b?Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]):0;
-    for(let j=0;j<this.P.length;j++){const q=this.P[j];if(!q.vis||!l.includes(q))continue;
-      for(let i=0;i<j;i++){const p=this.P[i];if(!p.vis||p===q)continue;const n=Masc.cruce(p.vis,q.vis);if(n<120||n<Math.min(p.vis.n,q.vis.n)*.04)continue;const sp=Masc.quita(p.vis,q.vis),sq=Masc.quita(q.vis,p.vis);if(!sq||sq.n<q.vis.n*.15)continue;
+    for(let j=0;j<this.P.length;j++){const q=this.P[j];if(!q.vis||q.fija||!l.includes(q))continue;
+      for(let i=0;i<j;i++){const p=this.P[i];if(!p.vis||p.fija||p===q)continue;const n=Masc.cruce(p.vis,q.vis);if(n<120||n<Math.min(p.vis.n,q.vis.n)*.04)continue;const sp=Masc.quita(p.vis,q.vis),sq=Masc.quita(q.vis,p.vis);if(!sq||sq.n<q.vis.n*.15)continue;
         // p va detrás de q: lo compartido se reparte por color
         const cp=sp&&sp.n>p.vis.n*.1?this.colorDeMasc(sp):this.colorDeMasc(p.vis),cq=this.colorDeMasc(sq),com=Masc.comunes(q.vis,p.vis);let suyo;
         // toda la parte visible de p cae dentro de q, que va encima: si q la tapara no se vería, así que es de p
@@ -222,23 +222,23 @@ Responde SOLO JSON: {"numeros":[{"n":12,"es":"parte","de":3},{"n":30,"es":"pieza
   // qué tanto de la orilla visible toca algo que va encima (o la orilla de la foto)
   contacto(p){const V=p.vis,A=this.tapa(p);p.A=A;if(!A&&V.x>2&&V.y>2&&V.x+V.w<this.W-2&&V.y+V.h<this.H-2)return 0;const E=Masc.engorda(V,5);let t=0,n=0;for(let y=0;y<E.h;y++)for(let x=0;x<E.w;x++){if(!E.F[y*E.w+x]||Masc.ve(V,x+E.x,y+E.y))continue;n++;const X=x+E.x,Y=y+E.y;if(X<1||Y<1||X>=this.W-1||Y>=this.H-1||(A&&Masc.ve(A,X,Y)))t++}return t/Math.max(1,n)}
   async completar(){this.reparte();this.capasVisibles();const pedir=[];
-    for(const p of this.P)if(p.vis&&p.forma!=='ondas')p.toca=this.contacto(p);
+    for(const p of this.P)if(p.vis&&!p.fija&&p.forma!=='ondas')p.toca=this.contacto(p);
     // de cada grupo de piezas iguales manda la que se ve más completa: ésa se completa, se revisa y se dibuja
     {const raiz=p=>{let q=p,k=0;while(q.igual&&k++<50)q=q.igual;return q},g=new Map();for(const p of this.P){const r=raiz(p);(g.get(r)||g.set(r,[]).get(r)).push(p)}for(const l of g.values()){if(l.length<2)continue;const v=l.filter(p=>p.vis);if(!v.length)continue;const mx=Math.max(...v.map(p=>p.vis.n)),b=v.slice().sort((a,b)=>((a.toca||0)-a.vis.n/mx*.3)-((b.toca||0)-b.vis.n/mx*.3))[0];for(const p of l)p.igual=p===b?null:b}}
-    for(const p of this.P){if(!p.vis||p.forma==='ondas'||p.igual)continue;if(p.toca>.1||(p.tapada&&p.toca>.04))if(!['circulo','ovalo','aro'].includes(p.forma)||(p.toca>.55&&p.forma!=='aro'))pedir.push(p)}
+    for(const p of this.P){if(!p.vis||p.fija||p.forma==='ondas'||p.igual)continue;if(p.toca>.1||(p.tapada&&p.toca>.04))if(!['circulo','ovalo','aro'].includes(p.forma)||(p.toca>.55&&p.forma!=='aro'))pedir.push(p)}
     this.anota('por completar: '+pedir.map(p=>p.nombre+' '+Math.round(p.toca*100)+'%').join(', '));
     for(let i=0;i<pedir.length;i+=4){this.aviso(`Filtro 4 · Completando las piezas tapadas… ${Math.min(i+4,pedir.length)} de ${pedir.length}`);try{await this.contornos(pedir.slice(i,i+4))}catch(e){if(e&&e.code==='cancelled')throw e;this.anota('sin contornos de la IA: '+(e.code||e))}}
-    this.sinDueno();for(const p of this.P)if(p.vis&&p.forma!=='ondas')this.cierraForma(p);
+    this.sinDueno();for(const p of this.P)if(p.vis&&!p.fija&&p.forma!=='ondas')this.cierraForma(p);
     for(const p of this.P)if(p.forma==='ondas')this.ondas(p)}
   // lo que se ve de la figura y ninguna pieza reclamó: una pieza puede crecer hacia ahí si la IA lo dice
   sinDueno(){const r=Masc.vacia(0,0,this.W,this.H);for(const p of this.P)if(p.vis)Masc.pinta(r,p.vis);for(const n of this.fondo)if(this.S[n-1])Masc.pinta(r,this.S[n-1]);for(let i=0;i<r.F.length;i++)r.F[i]^=1;this.libre=Masc.cuenta(r)}
   async contornos(g,motivo){const im=[],v=[];for(const p of g){let b=p.vis;if(p.caja){const c=p.caja,x=Math.min(b.x,c[0]),y=Math.min(b.y,c[1]);b={x,y,w:Math.max(b.x+b.w,c[2])-x,h:Math.max(b.y+b.h,c[3])-y}}const l=Math.max(b.w,b.h),m=Math.max(30,l*.35),x=b.x-m,y=b.y-m,w=b.w+2*m,h=b.h+2*m,c=this.lienzo(x,y,w,h,900),P=this.camino(p.vis);c.fillStyle='rgba(0,255,120,.28)';c.fill(P,'evenodd');c.strokeStyle='#000';c.lineWidth=4/c.k;c.stroke(P);c.strokeStyle='#0f8';c.lineWidth=2.2/c.k;c.stroke(P);v.push([x,y,w,h]);this.regla(c);im.push(await this.blob(c))}
     this.ultimos=g.map((p,i)=>({nombre:p.nombre,figura:p.figura,v:v[i]}));
     const r=await this.ia(`${PROMPT_ESTILO}
-Cada imagen es un acercamiento de UNA pieza; en verde está marcada la parte que se ve. Lo demás de esa pieza queda escondido debajo de otras piezas o la foto lo cortó. Dibuja el contorno de la pieza COMPLETA, como se corta en el fieltro ANTES de armar: sigue la orilla real donde se ve y continúa la forma con naturalidad por debajo de lo que la tapa (una cara sigue redonda debajo del pelo, una hoja llega hasta su punta o su base, una canasta sigue debajo de la mano, un cabello sigue como casco por detrás de la cara). No dibujes muescas donde otra pieza la tapa. Lo blanco alrededor es fuera de la foto: ahí también puede seguir la pieza.
+Cada imagen es un acercamiento de UNA pieza; en verde está marcada la parte que se ve. Lo demás de esa pieza queda escondido debajo de otras piezas o la foto lo cortó. Dibuja el contorno de la pieza COMPLETA, como se corta en el fieltro ANTES de armar: sigue la orilla real donde se ve y continúa la forma con naturalidad por debajo de lo que la tapa (una cara sigue redonda debajo del pelo, una hoja llega hasta su punta o su base, una canasta sigue debajo de la mano, un cabello sigue como casco por detrás de la cara). No dibujes muescas donde otra pieza la tapa.${this.refTexto(2,'Si dudas cómo va completa una pieza (nariz, gorro, barba, ropa, base), dibújala como la cortamos ahí.')} Lo blanco alrededor es fuera de la foto: ahí también puede seguir la pieza.
 ${g.map((p,i)=>`Imagen ${i+1}: ${p.nombre}${p.figura?' de '+p.figura:''}, ${p.color.toLowerCase()}.${p.motivo?' Antes salió mal: '+p.motivo+'.':''}${p.frente?.length?' Encima lleva: '+[...new Set(p.frente.filter(q=>q.vis&&Masc.cruce(Masc.engorda(p.vis,6),q.vis)>0).map(q=>q.nombre))].slice(0,10).join(', ')+'.':''}`).join('\n')}
 Cada imagen trae una cuadrícula con números de 100 en 100 para ubicar los puntos. Da de 16 a 48 puntos [y,x] de 0 a 1000 sobre SU imagen, en orden alrededor de la pieza; más puntos en curvas y puntas. "forma": "circulo" u "ovalo" si la pieza completa es eso; si no, "libre".
-Responde SOLO JSON: {"piezas":[{"imagen":1,"forma":"libre","contorno":[[y,x],[y,x]]}]}`,im,r=>r&&Array.isArray(r.piezas));
+Responde SOLO JSON: {"piezas":[{"imagen":1,"forma":"libre","contorno":[[y,x],[y,x]]}]}`,[...im,...this.refIm(2)],r=>r&&Array.isArray(r.piezas));
     for(const o of r.piezas){const p=g[+o.imagen-1],b=v[+o.imagen-1];if(!p||!Array.isArray(o.contorno))continue;const q=o.contorno.filter(a=>Array.isArray(a)&&a.length===2&&a.every(z=>isFinite(+z))).map(a=>a.map(Number));if(q.length<5)continue;
       // cada IA da los puntos en su orden (y,x o x,y): se usa el que sí cae sobre la pieza
       const op=[q.map(([y,x])=>[b[0]+x*b[2]/1000,b[1]+y*b[3]/1000]),q.map(([x,y])=>[b[0]+x*b[2]/1000,b[1]+y*b[3]/1000])].map(P=>({P,s:Masc.iou(Masc.deCurvas([P]),p.vis)})).sort((a,b)=>b.s-a.s);
@@ -343,9 +343,10 @@ Responde SOLO JSON con las que están MAL: {"malas":[{"n":3,"problema":"completa
         for(const p of grupo)p.okIA=true;for(const o of r.malas){const p=l[+o.n-1];if(!p||!grupo.includes(p))continue;malas.push([p,o,l[+o.de-1]])}}
       this.anota(`revisión ${vuelta}: ${malas.length} malas: `+malas.map(([p,o])=>p.nombre+' '+o.problema+' '+(o.explica||'')).join(' | '));if(!malas.length)break;
       if(vuelta===3){for(const [p,o] of malas)if(['recorte','completar'].includes(o.problema)){p.duda=String(o.explica||o.problema).slice(0,120);this.dudas.push(`${p.nombre}: ${p.duda}`)}break}
-      const otra=[];for(const [p,o,q] of malas){if(o.problema==='no_existe'||(o.problema==='repetida'&&q&&q!==p)){this.P=this.P.filter(z=>z!==p);for(const z of this.P){if(z.igual===p)z.igual=null;if(z.base===p)z.base=null}for(const b of this.bord)if(b.sobre===p)b.sobre=null;continue}
+      const otra=[],ojosMal=new Map();for(const [p,o,q] of malas){if(o.problema==='no_existe'||(o.problema==='repetida'&&q&&q!==p)){this.P=this.P.filter(z=>z!==p);for(const z of this.P){if(z.igual===p)z.igual=null;if(z.base===p)z.base=null}for(const b of this.bord)if(b.sobre===p)b.sobre=null;continue}
         if(o.problema==='datos'){if(o.nombre)p.nombre=String(o.nombre).trim().slice(0,50);if(this.colores.includes(o.color))p.color=o.color;if(+o.cantidad>0)p.cant=Math.min(60,Math.round(+o.cantidad));continue}
-        p.okIA=false;p.motivo=String(o.explica||'').slice(0,160);if(o.problema==='recorte'){const c=this.caja(o.caja)||p.caja;if(c){const m=await this.deCerca(c);if(m){p.vis=m;p.contorno=null;p.forma=p.forma==='ondas'?p.forma:'libre'}}}otra.push(p)}
+        p.okIA=false;p.motivo=String(o.explica||'').slice(0,160);if(p.fija){if(!ojosMal.has(p.ojo))ojosMal.set(p.ojo,[]);ojosMal.get(p.ojo).push(p.nombre+': '+p.motivo);continue}if(o.problema==='recorte'){const c=this.caja(o.caja)||p.caja;if(c){const m=await this.deCerca(c);if(m){p.vis=m;p.contorno=null;p.forma=p.forma==='ondas'?p.forma:'libre'}}}otra.push(p)}
+      for(const [o,m] of ojosMal)try{await this.dibujaOjos([o],m.join('; '))}catch(e){if(e&&e.code==='cancelled')throw e}
       if(otra.length){this.capasVisibles();for(const p of otra)if(p.vis)p.toca=this.contacto(p);const t=otra.filter(p=>p.vis&&p.forma!=='ondas');for(let i=0;i<t.length;i+=4){this.aviso('Corrigiendo lo que señaló la revisión…');try{await this.contornos(t.slice(i,i+4))}catch(e){if(e&&e.code==='cancelled')throw e}}this.sinDueno();for(const p of t){p.toca=Math.max(p.toca,.1);this.cierraForma(p)}for(const p of otra)if(p.forma==='ondas')this.ondas(p)}}}
 
   /* Piezas iguales: se dibuja una sola vez la que se ve más completa, con la cantidad total */
@@ -353,7 +354,7 @@ Responde SOLO JSON con las que están MAL: {"malas":[{"n":3,"problema":"completa
   parecido(a,b){const A=this.firma(a),B=this.firma(b),c=f=>{let i=0,u=0;for(let y=0;y<32;y++)for(let x=0;x<32;x++){const p=A[y*32+x],q=B[f(x,y)];i+=p&q;u+=p|q}return i/u};return Math.max(c((x,y)=>y*32+x),c((x,y)=>y*32+31-x))*Math.min(a.lleno.n,b.lleno.n)/Math.max(a.lleno.n,b.lleno.n)}
   iguales(){const raiz=p=>{let q=p,k=0;while(q.igual&&k++<50)q=q.igual;return q},base=t=>t.toLowerCase().replace(/\b(izq\w*|der\w*|\d+)\b\.?/g,'').replace(/\s+/g,' ').trim(),v=this.P.filter(p=>p.curvas),g=new Map();for(const p of v){const r=raiz(p);(g.get(r)||g.set(r,[]).get(r)).push(p)}
     // las que la IA no emparejó pero son idénticas
-    const R=[...g.keys()];for(let i=0;i<R.length;i++)for(let j=i+1;j<R.length;j++){const a=R[i],b=R[j];if(!g.has(a)||!g.has(b)||a.color!==b.color||base(a.nombre)!==base(b.nombre))continue;const gr=Math.max(a.lleno.n,b.lleno.n)>this.W*this.H*.004,k=this.parecido(a,b);if(a.figura!==b.figura&&gr?k>.95:k>(gr?.9:.83)){g.get(a).push(...g.get(b));g.delete(b)}}
+    const R=[...g.keys()];for(let i=0;i<R.length;i++)for(let j=i+1;j<R.length;j++){const a=R[i],b=R[j];if(!g.has(a)||!g.has(b)||a.color!==b.color||base(a.nombre)!==base(b.nombre))continue;const gr=Math.max(a.lleno.n,b.lleno.n)>this.W*this.H*.004,k=this.parecido(a,b);if(a.figura!==b.figura&&gr?k>.95:k>(gr||a.fija?.9:.83)){g.get(a).push(...g.get(b));g.delete(b)}}
     const sale=[];for(const l of g.values()){l.sort((a,b)=>(a.igual?1:0)-(b.igual?1:0)||(a.toca||0)-(b.toca||0)||b.lleno.n-a.lleno.n);
       // si una "igual" en realidad es de otro tamaño, va aparte
       const p=l[0],otras=[];let n=p.cant;for(const q of l.slice(1)){const r=q.lleno.n/p.lleno.n,vis=q.vis?q.vis.n/p.lleno.n:0;if(vis>1.3||(q.toca<.12&&(r<.62||r>1.6)))otras.push(q);else n+=q.cant}
@@ -363,8 +364,8 @@ Responde SOLO JSON con las que están MAL: {"malas":[{"n":3,"problema":"completa
   guias(p,todas){const m=p.lleno,d=todas.filter(q=>q!==p&&q.curvas&&this.P.indexOf(q)>this.P.indexOf(p)&&Masc.cruce(m,q.lleno)>q.lleno.n*.9&&q.lleno.n<m.n*.8),dir=d.filter(q=>!d.some(z=>z!==q&&this.P.indexOf(z)<this.P.indexOf(q)&&z.lleno.n>q.lleno.n&&Masc.cruce(z.lleno,q.lleno)>q.lleno.n*.9));
     const out=dir.map(q=>q.toca>.15&&q.vis&&q.forma==='libre'&&q.lleno.n<m.n*.35?Masc.curvas(Masc.rellena(q.vis),2)[0]:q.curvas[0]).filter(Boolean);for(const b of this.bord)if(b.sobre===p)for(const n of b.rec){const z=Masc.comunes(this.S[n-1],m);if(z&&z.n>this.S[n-1].n*.6)out.push(...Masc.curvas(z,1).slice(0,3))}return out}
 
-  async correr(){const {W,H}=this;await this.recortar();await this.inventario();for(let v=1;v<=2;v++)if(!await this.faltantes(v))break;
-    await this.completar();await this.revisar();return this.salida()}
+  async correr(){const {W,H}=this;await this.recortar();await this.buscarReferencias();await this.inventario();for(let v=1;v<=2;v++)if(!await this.faltantes(v))break;
+    await this.ojos();await this.completar();await this.comparaDibujo();await this.revisar();return this.salida()}
   salida(){const todas=this.P.filter(p=>p.curvas),finales=this.iguales(),capa=[];
     for(const p of finales){const b=[...new Set(this.bord.filter(b=>b.sobre===p).map(b=>b.nombre.toLowerCase()))];
       capa.push({nombre:p.nombre,figura:p.figura,color:p.color,cant:p.total,nota:p.nota||(b.length?'bordar '+b.join(', '):''),capas:p.curvas,guias:this.guias(p,todas),duda:p.duda||''})}
@@ -380,4 +381,82 @@ Responde SOLO JSON con las que están MAL: {"malas":[{"n":3,"problema":"completa
     l=l.filter((m,i)=>{const h=l.filter((o,j)=>j!==i&&o.n<m.n*.85&&Masc.cruce(o,m)>o.n*.92&&!l.some((z,k)=>k!==i&&k!==j&&z.n<m.n*.85&&z.n>o.n*1.05&&Masc.cruce(z,o)>o.n*.92));if(h.length<2)return true;return Masc.cruce(Masc.une(...h),m)<m.n*.8});
     l.sort((a,b)=>b.n-a.n);this.P=l.map((m,i)=>({nombre:'Pieza '+(i+1),figura:'',color:color(m),cant:1,nota:'',rec:[m.num],vis:m,forma:'libre',tapada:false,igual:null,base:null}));this.bord=[];this.fondo=new Set();this.capasVisibles();
     for(const p of this.P){p.toca=0;p.A=null;this.cierraForma(p)}return this.salida()}
+
+  /* Banco de referencias: moldes de Gaby parecidos a esta figura. La IA dice qué es la figura y se traen los que más se parecen */
+  async buscarReferencias(){if(!this.banco)return;const tags=await this.banco.etiquetas();if(!tags.length)return;this.aviso('Buscando moldes parecidos en el banco de referencias…');
+    try{const r=await this.ia(`${PROMPT_ESTILO}${this.nombre?` El modelo se llama "${this.nombre}".`:''}
+Mira la foto y di qué es. Etiquetas que existen en nuestro banco de moldes: ${tags.slice(0,220).join(', ')}.
+Escoge las que describen esta figura: primero el tipo de producto (juego de baño, corona, cortinero, letrero…) y luego cada personaje u objeto. No pongas las que no se ven.
+Responde SOLO JSON: {"etiquetas":["juego de baño","santa"]}`,[await this.blob(this.lienzo(0,0,this.W,this.H,700),.8)],r=>r&&Array.isArray(r.etiquetas));
+      this.refs=await this.banco.parecidos([...r.etiquetas.map(String),this.nombre||'']);this.anota('referencias: '+(this.refs.map(q=>q.nombre).join(' | ')||'ninguna'))}catch(e){if(e&&e.code==='cancelled')throw e;this.anota('sin referencias: '+(e.code||e))}}
+  refTexto(n,que){const l=this.refs.slice(0,n);return l.length?`\nLas últimas ${l.length} imágenes son MOLDES NUESTROS de modelos parecidos (${l.map(q=>q.nombre).join('; ')}). ${que} No copies piezas que no estén en la foto: la foto manda.${l.some(q=>q.piezas)?'\nPiezas que llevaron: '+l.filter(q=>q.piezas).map(q=>q.nombre+': '+q.piezas.slice(0,700)).join(' || '):''}\n`:''}
+  refIm(n){return this.refs.slice(0,n).map(q=>q.molde)}
+
+  /* Ojos: son lo más chico y lo que más se nota, así que se dibujan aparte, muy de cerca y por capas */
+  // pega la curva a la orilla real: cada punto busca el cambio de color más fuerte cerca de él y el ajuste se suaviza para que no tiemble
+  iman(P,g,x0,y0,alc){const k=g.k,c=g.canvas,d=g.px=g.px||g.getImageData(0,0,c.width,c.height).data,Q=this.remuestra(P,Math.max(.25,alc/12)),n=Q.length;if(n<16)return P;const R=alc*k,px=(x,y)=>{x=Math.max(0,Math.min(c.width-1,Math.round(x)));y=Math.max(0,Math.min(c.height-1,Math.round(y)));const i=(y*c.width+x)*4;return[d[i],d[i+1],d[i+2]]};
+    const N=Q.map((_,i)=>{const a=Q[(i-3+n)%n],b=Q[(i+3)%n],l=Math.hypot(b[0]-a[0],b[1]-a[1])||1;return[(b[1]-a[1])/l,-(b[0]-a[0])/l]}),of=new Float64Array(n),w=new Float64Array(n),h=Math.max(1.5,R*.22);
+    Q.forEach(([x,y],i)=>{const X=(x-x0)*k,Y=(y-y0)*k;let m=0,t0=0;for(let t=-R;t<=R;t+=Math.max(.5,R/14)){const a=px(X+N[i][0]*(t-h),Y+N[i][1]*(t-h)),b=px(X+N[i][0]*(t+h),Y+N[i][1]*(t+h)),v=Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2])*(1-.6*Math.abs(t)/R);if(v>m){m=v;t0=t}}of[i]=t0/k;w[i]=Math.min(90,Math.max(0,m-30))*(Math.abs(t0)>R*.93?.15:1)});
+    const sg=Math.max(4,n*.04),r=Math.ceil(sg*2.5);return Q.map(([x,y],i)=>{let s=0,q=40;for(let j=-r;j<=r;j++){const z=(i+j+n)%n,f=Math.exp(-j*j/(2*sg*sg))*w[z];s+=f*of[z];q+=f}const t=s/q;return[x+N[i][0]*t,y+N[i][1]*t]})}
+  esOjo(p){return/\b(ojos?|iris|pupilas?|brillos?|pesta[nñ]as?|p[aá]rpados?|int\.? de ojos?)\b/i.test(p.nombre)}
+  async ojos(){const l=this.P.filter(p=>this.esOjo(p)&&(p.vis||p.caja)),g=[];const caja=p=>p.caja||[p.vis.x,p.vis.y,p.vis.x+p.vis.w,p.vis.y+p.vis.h];
+    // cada ojo: lo blanco (o lo más grande) y todo lo que le queda adentro
+    for(const p of l.slice().sort((a,b)=>{const t=p=>{const c=caja(p);return(c[2]-c[0])*(c[3]-c[1])};return t(b)-t(a)})){const c=caja(p),m=[(c[0]+c[2])/2,(c[1]+c[3])/2],q=g.find(q=>m[0]>q.c[0]-4&&m[0]<q.c[2]+4&&m[1]>q.c[1]-4&&m[1]<q.c[3]+4);if(q)q.p.push(p);else g.push({c:c.slice(),p:[p]})}
+    // sólo los que de veras son ojos (lo demás se queda como estaba)
+    const o=g.filter(q=>q.p.some(p=>/ojo|iris|pupila/i.test(p.nombre)));if(!o.length)return;this.anota(o.length+' ojos');
+    for(let i=0;i<o.length;i+=4){this.aviso('Dibujando los ojos de cerca, capa por capa…');try{await this.dibujaOjos(o.slice(i,i+4))}catch(e){if(e&&e.code==='cancelled')throw e;this.anota('ojos sin acercamiento: '+(e.code||e))}}}
+  async dibujaOjos(G,motivo){const im=[];for(const o of G){const c=o.c,w=c[2]-c[0],h=c[3]-c[1],l=Math.max(w,h)*1.75;o.v=[(c[0]+c[2]-l)/2,(c[1]+c[3]-l)/2,l,l];o.g=this.lienzo(...o.v,800);const m=document.createElement('canvas').getContext('2d');m.canvas.width=m.canvas.height=800;m.drawImage(o.g.canvas,0,0);this.regla(m);im.push(await this.blob(m,.92))}
+    this.ultimos=G.map(o=>({nombre:'OJO',figura:o.p[0].figura,v:o.v}));
+    const r=await this.ia(`${PROMPT_ESTILO}
+Cada imagen es UN ojo de la figura visto muy de cerca (puede verse borroso). Redibújalo por capas con línea limpia, como se corta en fieltro, de ATRÁS hacia ADELANTE.
+CÓMO LOS HACE GABY
+- "Pestaña": lo negro que rodea el ojo por arriba con sus picos, si lo lleva (va hasta atrás). Su contorno encierra también el ojo.
+- "Ojo": lo BLANCO. Es la abertura completa del ojo, también debajo del iris. Casi siempre es como una U al revés: redondo arriba y casi recto o en pico abajo. No es un círculo si en la foto no lo es.
+- "Iris": lo de color. Se CORTA donde termina el ojo: si toca la orilla de arriba, de abajo o de un lado, ahí va recortado con la misma forma del ojo, como medio círculo. Incluye lo que queda debajo de la pupila.
+- "Pupila": lo negro de adentro, igual, más chica, recortada donde toca la orilla del ojo. No la confundas con la pestaña negra aunque se toquen.
+- "Brillo": circulitos u ovalitos blancos, uno por cada uno.
+Pon sólo las capas que de verdad se ven en esa imagen; un ojo sencillo puede ser una sola pieza negra con su brillo. Nada de formas raras: sombras y reflejos borrosos no son piezas.${motivo?'\nANTES SALIÓ MAL: '+motivo:''}${this.refTexto(2,'Fíjate cómo cortamos los ojos ahí: la forma del blanco, del iris y de la pupila.')}
+Cada imagen trae cuadrícula de 100 en 100. "contorno": de 10 a 40 puntos [y,x] de 0 a 1000 sobre SU imagen, en orden, sobre la orilla real. Para un círculo u óvalo perfecto pon "forma":"ovalo" y su contorno; si está recortado, "libre". Colores: ${this.colores.join(', ')}.
+Responde SOLO JSON: {"ojos":[{"imagen":1,"capas":[{"nombre":"Ojo","color":"Blanco","forma":"libre","contorno":[[y,x],[y,x]]}]}]}`,[...im,...this.refIm(2)],r=>r&&Array.isArray(r.ojos)&&r.ojos.length>0);
+    for(const q of r.ojos){const o=G[+q.imagen-1];if(!o||!Array.isArray(q.capas))continue;const [x0,y0,l]=o.v,capas=[];let dentro=null;
+      const total=q.capas.map(c=>(Array.isArray(c.contorno)?c.contorno:[]).filter(a=>Array.isArray(a)&&a.length===2&&a.every(z=>isFinite(+z))).map(a=>a.map(Number)));
+      // orden de los puntos (y,x) o (x,y): el que deja el conjunto más centrado en lo que ya se sabía del ojo
+      const cen=f=>{let n=0,e=0;for(const t of total)for(const a of t){const [x,y]=f(a);n++;e+=Math.max(0,o.c[0]-x,x-o.c[2])+Math.max(0,o.c[1]-y,y-o.c[3])}return e/Math.max(1,n)},yx=([y,x])=>[x0+x*l/1000,y0+y*l/1000],xy=([x,y])=>[x0+x*l/1000,y0+y*l/1000],f=cen(yx)<=cen(xy)+l*.01?yx:xy;
+      q.capas.forEach((c,i)=>{if(!c||total[i].length<5||!c.nombre)return;const nom=String(c.nombre).trim().slice(0,30),tam=.016;let P=this.iman(this.suaviza(total[i].map(f)),o.g,x0,y0,l*tam);let M=Masc.deCurvas([P]);if(M.n<6)return;
+        if(c.forma==='ovalo'||/brillo/i.test(nom)){const e=this.conica(P);if(e&&Masc.iou(Masc.deCurvas([e]),M)>.8)P=e}
+        // iris, pupila y brillo nunca se salen del ojo: se recortan con su misma orilla
+        if(dentro&&!/pesta/i.test(nom)){if(!/brillo/i.test(nom))P=this.apoya(P,dentro,l*.026);P=this.recortaCurva(P,dentro);if(!P)return;M=Masc.deCurvas([P])}
+        if(!/pesta/i.test(nom)&&!/brillo/i.test(nom))dentro=P;
+        capas.push(Object.assign(this.nueva({nombre:nom,figura:o.p[0].figura,color:c.color,cantidad:1}),{curvas:[P],lleno:M,vis:M,fija:true,toca:0,ojo:o,caja:[M.x,M.y,M.x+M.w,M.y+M.h]}))});
+      if(!capas.length)continue;const idx=Math.min(...o.p.map(p=>this.P.indexOf(p)).filter(i=>i>=0)),pon=idx<0?this.P.length:idx;
+      // bordados que la IA había apuntado encima del ojo (pestañas) ya no hacen falta si salieron como pieza
+      if(capas.some(c=>/pesta/i.test(c.nombre)))this.bord=this.bord.filter(b=>!/pesta/i.test(b.nombre));
+      for(const b of this.bord)if(o.p.includes(b.sobre))b.sobre=null;this.P=this.P.filter(p=>!o.p.includes(p));for(const p of this.P){if(o.p.includes(p.igual))p.igual=null}this.P.splice(Math.min(pon,this.P.length),0,...capas);o.p=capas}}
+  // si la pieza casi toca la orilla del ojo, la toca de verdad: se estira hasta pasarla y luego se recorta con ella (una sola línea, no dos)
+  apoya(P,Q,tol){let cx=0,cy=0;for(const [x,y] of Q){cx+=x;cy+=y}cx/=Q.length;cy/=Q.length;const n=P.length,t=P.map(([x,y])=>{let b=1e9,q=null;for(const z of Q){const d=(z[0]-x)**2+(z[1]-y)**2;if(d<b){b=d;q=z}}return[Math.sqrt(b),q]}),f=t.map(([d])=>d<tol?1:d<tol*1.8?(tol*1.8-d)/(tol*.8):0);
+    return P.map(([x,y],i)=>{let s=0,k=0;const v=Math.max(4,Math.round(n*.035));for(let j=-v;j<=v;j++){s+=f[(i+j+n)%n];k++}s/=k;const q=t[i][1],l=Math.hypot(q[0]-cx,q[1]-cy)||1,X=q[0]+(q[0]-cx)/l*tol,Y=q[1]+(q[1]-cy)/l*tol;return[x+(X-x)*s,y+(Y-y)*s]})}
+  // lo de P que cae dentro de Q, en curva exacta (se trabaja a 8 veces la escala para no perder forma en piezas chicas)
+  recortaCurva(P,Q){const k=8,E=L=>L.map(([x,y])=>[x*k,y*k]),a=Masc.deCurvas([E(P)]),b=Masc.deCurvas([E(Q)]),m=Masc.comunes(a,b);if(!m||m.n<a.n*.25)return null;if(m.n>a.n*.995)return P;const c=Masc.curvas(Masc.limpia(m,.2),3)[0];return c&&c.filter((_,i)=>i%3===0).map(([x,y])=>[x/k,y/k])}
+
+  /* Redibujo: la figura completa a línea negra sobre fondo blanco, encimando las piezas de atrás hacia adelante */
+  redibujo(g,num){const k=g.k;g.save();g.setTransform(1,0,0,1,0,0);g.fillStyle='#fff';g.fillRect(0,0,g.canvas.width,g.canvas.height);g.restore();g.lineJoin='round';for(const p of this.P){if(!p.curvas)continue;const P=this.camino(p);g.fillStyle='#fff';g.fill(P,'evenodd');g.strokeStyle='#000';g.lineWidth=1.5/k;g.stroke(P);
+      for(const b of this.bord)if(b.sobre===p)for(const n of b.rec)if(this.S[n-1]){g.lineWidth=.9/k;g.stroke(this.camino(this.S[n-1],1))}}
+    if(num){g.textAlign='center';g.textBaseline='middle';const us=[];this.P.forEach((p,i)=>{if(!p.curvas)return;const s=13/k,enc=this.P.slice(i+1).filter(q=>q.lleno&&Masc.cruce(q.lleno,p.lleno)>0).map(q=>q.lleno);let [x,y]=this.centro(p.lleno,enc);for(const u of us)if(Math.abs(u[0]-x)<s*1.6&&Math.abs(u[1]-y)<s)y=u[1]+s;us.push([x,y]);g.font=`700 ${s}px sans-serif`;g.lineWidth=3/k;g.strokeStyle='#fff';g.strokeText(i+1,x,y);g.fillStyle='#d00';g.fillText(i+1,x,y)})}return g}
+  async comparaDibujo(){const {W,H}=this;this.aviso('Comparando el dibujo a línea con la foto…');const l=this.P.map((p,i)=>`${i+1}. ${p.nombre}${p.figura?' ('+p.figura+')':''} ${p.color}`).join('\n'),foto=this.lienzo(0,0,W,H,1400);this.regla(foto);
+    let r;try{r=await this.ia(`${PROMPT_ESTILO}
+Imagen 1: la foto. Imagen 2: nuestro REDIBUJO a línea de esa misma figura, con cada pieza numerada en rojo. El redibujo debe verse igual que la foto calcada: las mismas piezas, con la misma forma y en el mismo lugar.
+Piezas, de atrás hacia adelante:\n${l}
+Compara parte por parte (bases, pelo, cara, ojos, boca, orejas, ropa, manos, cada objeto) y di:
+- "faltan": piezas de fieltro que se ven en la foto y no están en el dibujo. Da nombre, color, cantidad, caja [ymin,xmin,ymax,xmax] de 0 a 1000 sobre la imagen 1, forma (circulo, ovalo, aro o libre), tapada y "despues_de" (número de la pieza que le queda justo debajo).
+- "sobran": números que no son una pieza de la foto: formas raras, sombras, reflejos, pedazos sueltos o piezas repetidas.
+- "orden": piezas que en el dibujo tapan a otra y en la foto es al revés: {"n":5,"despues_de":9}.
+Sé estricta con las formas raras y no inventes piezas. No cuentes pestañas, costuras ni bordados.
+Responde SOLO JSON: {"faltan":[],"sobran":[{"n":7,"explica":"es una sombra"}],"orden":[]}`,[await this.blob(foto,.9),await this.blob(this.redibujo(this.lienzo(0,0,W,H,1400),true),.92)],r=>r&&(Array.isArray(r.faltan)||Array.isArray(r.sobran)))}catch(e){if(e&&e.code==='cancelled')throw e;this.anota('sin comparar dibujo: '+(e.code||e));return}
+    const base=this.P.slice(),quitar=new Set();let n=0;for(const o of r.sobran||[]){const p=base[+(o.n??o)-1];
+        // una pieza grande no se tira por una sola opinión: la confirma la revisión de una por una
+        if(p&&p.lleno&&p.lleno.n<W*H*.02&&quitar.size<base.length*.2){quitar.add(p);this.anota('sobraba: '+p.nombre+' '+(o.explica||''))}}
+    this.P=this.P.filter(p=>!quitar.has(p));for(const p of this.P){if(quitar.has(p.igual))p.igual=null;if(quitar.has(p.base))p.base=null}for(const b of this.bord)if(quitar.has(b.sobre))b.sobre=null;
+    for(const o of r.orden||[]){const p=base[+o.n-1],q=base[+o.despues_de-1];if(!p||!q||p===q||quitar.has(p)||quitar.has(q))continue;this.P.splice(this.P.indexOf(p),1);this.P.splice(this.P.indexOf(q)+1,0,p);n++}
+    const nuevas=[];for(const o of r.faltan||[]){if(!o||!o.nombre||!o.caja)continue;const p=this.nueva(o),q=base[+o.despues_de-1];if(!p.figura&&q)p.figura=q.figura;await this.silueta(p);if(!p.vis||this.P.some(z=>z.lleno&&Masc.iou(z.vis||z.lleno,p.vis)>.6))continue;this.P.splice(q&&this.P.includes(q)?this.P.indexOf(q)+1:this.P.length,0,p);nuevas.push(p);this.anota('faltaba en el dibujo: '+p.nombre)}
+    if(nuevas.length||n){this.capasVisibles();for(const p of nuevas)p.toca=this.contacto(p);const t=nuevas.filter(p=>p.toca>.1&&p.forma==='libre');for(let i=0;i<t.length;i+=4)try{await this.contornos(t.slice(i,i+4))}catch(e){if(e&&e.code==='cancelled')throw e}this.sinDueno();for(const p of nuevas)this.cierraForma(p)}}
 }

@@ -7,10 +7,16 @@ App de uso familiar: se sube la foto de una figura de fieltro y sale el molde pa
 1. **Siluetas.** El recortador (MobileSAM, corre en el navegador) saca todas las siluetas de la foto completa y de cuatro acercamientos.
 2. **Inventario.** La IA ve la foto y las siluetas numeradas, y dice qué pieza de fieltro es cada una, de atrás hacia adelante.
 3. **Faltantes.** Toda silueta o mancha que ninguna pieza explica se le vuelve a preguntar a la IA.
-4. **Completar.** Las piezas tapadas se completan. La orilla visible siempre es la de la foto; la IA sólo dibuja lo escondido, y sólo puede crecer por debajo de lo que la tapa. Círculos, óvalos, aros y orillas de ondas salen con trazo perfecto.
-5. **Revisión.** La IA compara cada corte con la foto. Lo que señala se corrige y se vuelve a revisar, hasta tres vueltas. Lo que quede en duda se avisa en pantalla.
+4. **Ojos.** Cada ojo se dibuja aparte y muy de cerca, por capas: pestaña, blanco, iris, pupila y brillo. El iris y la pupila se recortan con la orilla del ojo.
+5. **Completar.** Las piezas tapadas se completan. La orilla visible siempre es la de la foto; la IA sólo dibuja lo escondido, y sólo puede crecer por debajo de lo que la tapa. Círculos, óvalos, aros y orillas de ondas salen con trazo perfecto.
+6. **Dibujo a línea.** La figura completa se redibuja en línea negra sobre blanco, y la IA lo compara con la foto para quitar lo que sobra y agregar lo que falta. También se puede descargar.
+7. **Revisión.** La IA compara cada corte con la foto. Lo que señala se corrige y se vuelve a revisar, hasta tres vueltas. Lo que quede en duda se avisa en pantalla.
 
 Las piezas iguales se dibujan una sola vez con su cantidad total.
+
+## Banco de moldes (`banco.js`)
+
+Guarda foto y molde de cada modelo en el dispositivo (IndexedDB). Al crear un molde, la app busca los más parecidos y se los enseña a la IA como ejemplo. Los moldes que gustan se agregan con un botón. **Este repositorio es público: nunca subir aquí los moldes ni el archivo del banco.**
 
 ## IA
 

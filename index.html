@@ -62,6 +62,7 @@ section.view[hidden]{display:none}
     <button data-v="foto" aria-current="true">Nuevo molde</button>
     <button data-v="molde">Molde</button>
     <button data-v="piezas">Corregir piezas</button>
+    <button data-v="banco">Banco</button>
     <button data-v="ajustes">Ajustes</button>
   </nav>
 </header>
@@ -95,7 +96,7 @@ section.view[hidden]{display:none}
       </ul>
       <p role="alert" id="sinMolde" hidden></p>
       <button class="pri" id="goPiezas" disabled style="width:100%;min-height:56px;font-size:18px">Crear molde</button>
-      <p class="muted" style="margin:8px 0 0">Pasa por 5 filtros: busca todas las siluetas, la IA dice qué pieza es cada una, se buscan las que falten, se completan las tapadas y se revisa pieza por pieza contra la foto. Tarda varios minutos; deja la pantalla abierta.</p>
+      <p class="muted" style="margin:8px 0 0">Busca todas las siluetas, reconoce cada pieza, dibuja los ojos de cerca, completa lo tapado, compara el dibujo a línea con la foto y revisa pieza por pieza. Tarda varios minutos; deja la pantalla abierta.</p>
       <div id="conectar" class="ai" hidden>
         <b>Conecta la IA (gratis, una sola vez)</b>
         <ol class="muted" style="margin:8px 0;padding-left:20px"><li>Abre <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> con una cuenta de Google.</li><li>Toca «Crear clave de API» y cópiala.</li><li>Pégala aquí y toca Conectar.</li></ol>
@@ -191,6 +192,15 @@ details.more{margin-top:14px}details.more summary{cursor:pointer;font-weight:700
 </style>
 <section class="view" id="v-molde" hidden>
   <div class="rb"><h2 id="rbT">Molde</h2><p id="balance"></p><button id="otraRevision">Volver a crear con IA</button><details><summary>Ver la revisión completa</summary><ul id="rbL"></ul></details></div>
+  <div class="card" id="gusto" style="margin-bottom:14px" hidden>
+    <b>¿Quedó bien este molde?</b> <span class="muted">Si lo guardas, la próxima figura parecida lo usa de ejemplo.</span>
+    <div class="row" style="margin-top:8px"><button class="tq" id="gSi">Me gustó, guardar en el banco</button></div>
+  </div>
+  <details class="card" id="dibujoD" style="margin-bottom:14px" open hidden>
+    <summary style="cursor:pointer;font-weight:700">Dibujo a línea de la figura</summary>
+    <canvas id="dibujoC" aria-label="Figura redibujada a línea negra sobre fondo blanco"></canvas>
+    <div class="row" style="margin-top:10px"><button id="dibujoB">Descargar dibujo a línea</button></div>
+  </details>
   <details class="card" id="comparar" open>
     <summary style="cursor:pointer;font-weight:700">Comparar cada pieza con la foto</summary>
     <div style="display:flex;gap:8px;margin:12px 0">
@@ -233,6 +243,37 @@ details.more{margin-top:14px}details.more summary{cursor:pointer;font-weight:700
 </section>
 
 <!-- AJUSTES -->
+<section class="view" id="v-banco" hidden>
+  <div class="card">
+    <h2 style="font-size:24px">Banco de moldes</h2>
+    <p>Cuando haces un molde nuevo, la app busca aquí los que más se parecen (otros juegos de baño, otras Santas, otros pingüinos) para saber cómo cortan ustedes los ojos, las narices, los gorros y lo que queda tapado.</p>
+    <div class="row" style="margin-top:10px"><label class="pri bot">Subir la carpeta de moldes<input type="file" id="bkDir" class="oc" webkitdirectory multiple></label><button id="bkUno">Agregar un modelo</button></div>
+    <p class="muted" style="margin:8px 0 0">La carpeta se sube desde la computadora. Cada subcarpeta es un modelo, con su nombre (por ejemplo «1103 SANTA CON GORRO DE GALA»), y adentro la foto y el molde en JPG o PNG.</p>
+    <form id="bkForm" hidden style="margin-top:12px;border-top:1px solid var(--line);padding-top:6px">
+      <label for="bkNom">Número y nombre, diciendo qué es</label><input id="bkNom" placeholder="1103 Santa con gorro de gala">
+      <label for="bkFot">Foto de la figura</label><input type="file" id="bkFot" accept="image/*">
+      <label for="bkMol">Imagen del molde</label><input type="file" id="bkMol" accept="image/*" multiple>
+      <div class="row" style="margin-top:10px"><button class="pri" type="submit">Guardar en el banco</button></div>
+    </form>
+    <p id="bkN" role="status" style="font-weight:700;margin:14px 0 0"></p>
+  </div>
+  <div id="bkL" class="bk"></div>
+  <div class="card" style="margin-top:18px">
+    <h3 style="font-size:18px">Pasar el banco a otro dispositivo</h3>
+    <p class="muted">El banco se guarda sólo en este dispositivo y no se publica en internet. Para tenerlo también en el de tu mamá, guarda el archivo aquí y cárgalo allá.</p>
+    <div class="row"><button id="bkExp">Guardar archivo del banco</button><label class="bot">Cargar archivo del banco<input type="file" id="bkImp" class="oc" accept=".json,application/json"></label></div>
+  </div>
+</section>
+
+<style>
+.bot{display:inline-flex;align-items:center;min-height:44px;padding:8px 16px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);cursor:pointer;font-weight:700;font-size:16px;color:inherit;margin:0}
+.bot{position:relative}.oc{position:absolute;inset:0;width:100%;height:100%;min-height:0;opacity:0;cursor:pointer;padding:0}.bot.pri{background:var(--fi);border-color:var(--fi);color:#fff}.bot:focus-within{outline:3px solid var(--tq);outline-offset:2px}
+.bk{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:14px;margin-top:18px}
+.bk article{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;display:flex;flex-direction:column}
+.bk .im{display:grid;grid-template-columns:1fr 1fr;height:120px;background:#fff}.bk .im img{width:100%;height:120px;object-fit:cover;object-position:top}
+.bk .im img:only-child{grid-column:1/-1}.bk p{margin:8px 10px 0;font-size:14px;line-height:1.3;overflow-wrap:anywhere}.bk .muted{font-size:13px}.bk button{margin:8px 10px 10px;font-size:14px;min-height:44px}
+#dibujoC{width:100%;max-height:80vh;object-fit:contain;background:#fff;border-radius:12px;margin-top:12px}
+</style>
 <section class="view" id="v-ajustes" hidden>
   <div class="grid2">
     <div class="card">
@@ -281,6 +322,7 @@ details.more{margin-top:14px}details.more summary{cursor:pointer;font-weight:700
 <div id="toast" role="status"></div>
 <div id="busy"><div id="busyT">Trabajando…</div></div>
 
+<script src="banco.js"></script>
 <script src="motor.js"></script>
 <script src="capas.js"></script>
 <script src="gorro.js"></script>
@@ -474,13 +516,14 @@ function colorMedido(m,W,H,rgba){const c=[[],[],[]],paso=Math.max(1,Math.floor(m
 async function conMotor(conIA){
   busy('Cargando el recortador de siluetas (la primera vez tarda)…');await tick();const ses=await samLoad();
   const fx=fixes.slice(-20).map(f=>`"${f.de}" -> "${f.a}"`).join('; ');
-  const M=new Motor({img:st.img,ses,aviso:busy,pedir:(t,b)=>aiJSON(t,b),colores:[...new Set(pal().map(p=>p.n))],ejemplos:examples(),correcciones:fx,nombre:$('#mNom').dataset.sugerencia===$('#mNom').value?'':$('#mNom').value.trim(),colorDe:hexOf,silutas:st.silutas});
+  const M=new Motor({img:st.img,ses,aviso:busy,pedir:(t,b)=>aiJSON(t,b),colores:[...new Set(pal().map(p=>p.n))],ejemplos:examples(),correcciones:fx,nombre:$('#mNom').dataset.sugerencia===$('#mNom').value?'':$('#mNom').value.trim(),colorDe:hexOf,silutas:st.silutas,banco:conIA?Banco:null});
   window.__motor=M;let r;
   try{
     if(conIA)r=await M.correr();
     else{const c=document.createElement('canvas');c.width=M.W;c.height=M.H;const g=c.getContext('2d');g.drawImage(st.img,0,0,M.W,M.H);const d=g.getImageData(0,0,M.W,M.H).data;r=await M.local(m=>colorMedido(m,M.W,M.H,d))}
   }finally{st.silutas=M.S}
   if(!r.piezas.length)throw new Error('Sin piezas');
+  {const c=$('#dibujoC'),x=M.redibujo(M.lienzo(0,0,M.W,M.H,2400));c.width=x.canvas.width;c.height=x.canvas.height;c.getContext('2d').drawImage(x.canvas,0,0);st.refsUsadas=M.refs.map(q=>q.nombre)}
   // si una pieza sigue por fuera de la foto, el lienzo crece con ella
   const foto=st.img;if(r.dx||r.dy||r.W>r.foto[0]||r.H>r.foto[1]){const c=document.createElement('canvas');c.width=r.W;c.height=r.H;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,r.W,r.H);g.drawImage(foto,r.dx,r.dy,r.foto[0],r.foto[1]);const im=new Image();im.src=c.toDataURL('image/jpeg',.93);await im.decode();st.lienzo=im}else st.lienzo=null;
   const orig=st.img;if(st.lienzo)st.img=st.lienzo;st.foto0=orig;
@@ -493,7 +536,7 @@ async function conMotor(conIA){
   r.piezas.forEach((p,i)=>{const q=st.pcs[i];q.duda=p.duda;q.aiName=q.name;q.aiQty=q.qty;q.aiColor=q.color});
 }
 async function crear(){
-  $('#sinMolde').hidden=true;if(!st.img)return toast('Primero sube la foto');
+  $('#sinMolde').hidden=true;$('#dibujoD').hidden=$('#gusto').hidden=true;if(!st.img)return toast('Primero sube la foto');
   if(st.foto0){st.img=st.foto0;st.foto0=null}
   const sel=$('#familia').value;st.fbMotor=null;st.motor=null;
   if(!['auto','libre'].includes(sel)||await esDibujo())return crearConPlantilla();
@@ -507,11 +550,26 @@ async function correrMotor(conIA){
     for(const [id,v] of [['#mNum','S-N'],['#mNom',(st.file?.name||'Figura').replace(/\.[^.]+$/,'')]]){const c=$(id);if(!c.value.trim()||c.dataset.sugerencia===c.value)c.value=c.dataset.sugerencia=v}
     await conMotor(conIA);busy('Acomodando el molde a tamaño real…');await tick();refresh();buildMolde();
     const D=st.motor.dudas;st.rev={sig:sig(),ai:!conIA?{ok:'err',t:'Borrador sin IA',d:'Son las siluetas que se ven, sin nombre y sin completar lo tapado. Conecta la IA y vuelve a crear el molde.',faltan:[]}:D.length?{ok:'warn',t:'Revisión con IA, pieza por pieza',d:'Échale un ojo a: '+D.join(' · '),faltan:[]}:{ok:'ok',t:'Revisión con IA, pieza por pieza',d:'La IA comparó cada corte con la foto y no encontró errores ni faltantes.',faltan:[]}};
-    st.revC=[...checks(),st.rev.ai];renderRev(st.revC);busy('');show('molde',true);
+    st.revC=[...checks(),st.rev.ai];if(conIA&&st.refsUsadas?.length)st.revC.push({ok:'ok',t:'Moldes de referencia usados',d:st.refsUsadas.join(' · ')});$('#dibujoD').hidden=false;$('#gusto').hidden=!conIA;$('#gSi').disabled=false;$('#gSi').textContent='Me gustó, guardar en el banco';renderRev(st.revC);busy('');show('molde',true);
   }catch(e){console.error(e);busy('');if(st.foto0){st.img=st.foto0;st.foto0=null}const m=e&&e.code?aiErr(e):'No se pudo leer la foto ('+(e&&e.message||e)+').';$('#sinMolde').innerHTML='';$('#sinMolde').append('No salió el molde: '+m+' ');
     if(e&&e.code){if(['bad_key','no_ai','not_granted'].includes(e.code))$('#conectar').hidden=false;const b=document.createElement('button');b.textContent='Ver borrador sin IA';b.onclick=()=>correrMotor(false);$('#sinMolde').append(b)}$('#sinMolde').hidden=false;$('#sinMolde').scrollIntoView({block:'center'})}
   finally{bloqueo?.release?.()}
 }
+/* ---------- Banco de moldes ---------- */
+let bkUrls=[];
+async function bancoUI(){let l=[];try{l=await Banco.todos()}catch(e){$('#bkN').textContent='Este navegador no deja guardar el banco (¿modo incógnito?).';return}
+  bkUrls.forEach(u=>URL.revokeObjectURL(u));bkUrls=[];const con=l.filter(m=>m.moldes.length).length;$('#bkN').textContent=l.length?`${l.length} modelos guardados · ${con} con molde`+(con<l.length?` · ${l.length-con} sólo tienen foto y todavía no ayudan`:''):'Todavía no hay moldes en el banco.';
+  const L=$('#bkL');L.textContent='';for(const m of l.sort((a,b)=>b.fecha-a.fecha)){const a=document.createElement('article'),d=document.createElement('div');d.className='im';for(const b of [m.fotos[0],m.moldes[0]].filter(Boolean)){const i=new Image(),u=URL.createObjectURL(b);bkUrls.push(u);i.src=u;i.loading='lazy';i.alt=b===m.moldes[0]?'Molde':'Foto';d.append(i)}
+    const p=document.createElement('p');p.textContent=(m.num?'#'+m.num+' ':'')+m.nombre;const t=document.createElement('p');t.className='muted';t.textContent=(m.tags.join(', ')||'sin tipo reconocido')+(m.moldes.length?'':' · falta el molde');const x=document.createElement('button');x.textContent='Quitar';x.onclick=async()=>{if(!x.dataset.ok){x.dataset.ok=1;x.textContent='¿Seguro? Toca otra vez';return setTimeout(()=>{delete x.dataset.ok;x.textContent='Quitar'},3500)}await Banco.borra(m.id);bancoUI()};a.append(d,p,t,x);L.append(a)}}
+$('#steps').addEventListener('click',e=>{if(e.target.closest('button')?.dataset.v==='banco')bancoUI()});
+$('#bkDir').addEventListener('change',async e=>{const en=e.target,f=[...en.files];if(!f.length)return;navigator.storage?.persist?.();try{const r=await Banco.carpeta(f,(i,n,k)=>busy(`Guardando en el banco ${i} de ${n}: ${k}`));busy('');toast(`Listo: ${r.ok} modelos guardados`)}catch(x){busy('');toast('No se pudo guardar: '+(x.name==='QuotaExceededError'?'el dispositivo no tiene espacio':x.message))}en.value='';bancoUI()});
+$('#bkUno').addEventListener('click',()=>{$('#bkForm').hidden=!$('#bkForm').hidden});
+$('#bkForm').addEventListener('submit',async e=>{e.preventDefault();const t=$('#bkNom').value.trim(),mo=[...$('#bkMol').files];if(!t||!mo.length)return toast('Falta el nombre o la imagen del molde');const num=(t.match(/\d{2,5}/)||[''])[0];try{const m=await Banco.agrega({id:num||t.toLowerCase(),num,nombre:t.replace(/^[\s#]*\d{2,5}[\s.\-_]*/,'')||t,imagenes:[...[...$('#bkFot').files].map(blob=>({blob,tipo:'foto'})),...mo.map(blob=>({blob,tipo:'molde'}))]});if(!m)return toast('No se pudo leer esa imagen');e.target.reset();toast('Guardado en el banco')}catch(x){toast('No se pudo guardar: '+x.message)}bancoUI()});
+$('#bkExp').addEventListener('click',async()=>{busy('Preparando el archivo…');try{await save('banco de moldes gabys.json',await Banco.exporta())}finally{busy('')}});
+$('#bkImp').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;busy('Cargando el banco…');try{const n=await Banco.importa(await f.text());toast(`${n} modelos cargados`)}catch(x){toast('No se pudo cargar: '+x.message)}busy('');bancoUI()});
+$('#gSi').addEventListener('click',async()=>{if(!STRIP||!st.pcs.length)return;const b=$('#gSi');b.disabled=true;try{rememberModel();const num=$('#mNum').value.trim(),nom=$('#mNom').value.trim(),im=st.foto0||st.img,c=document.createElement('canvas'),k=Math.min(1,1200/Math.max(im.naturalWidth,im.naturalHeight));c.width=im.naturalWidth*k;c.height=im.naturalHeight*k;c.getContext('2d').drawImage(im,0,0,c.width,c.height);const foto=await new Promise(r=>c.toBlob(r,'image/jpeg',.88));
+  navigator.storage?.persist?.();await Banco.agrega({id:num&&num!=='S-N'?num:nom.toLowerCase(),num:num==='S-N'?'':num,nombre:nom,propio:true,imagenes:[{blob:foto,tipo:'foto'},{blob:(await pngOf(STRIP)).b,tipo:'molde'}],piezas:st.pcs.map(p=>[p.name,qtyTxt(p.qty),String(p.color||'').toLowerCase(),p.nota].filter(Boolean).join(' ')).join('; ')});b.textContent='Guardado en el banco';toast('Guardado: servirá de ejemplo para las figuras parecidas')}catch(x){b.disabled=false;toast('No se pudo guardar: '+x.message)}});
+$('#dibujoB').addEventListener('click',()=>$('#dibujoC').toBlob(b=>save(fname(' dibujo a linea.png'),b)));
 async function revisarYCompletar(){
   busy(st.conIA?'7 de 7 · Comparando la foto y los cortes con IA…':'7 de 7 · Revisando el borrador en este dispositivo…');
   await tick();await fullReview(true);
