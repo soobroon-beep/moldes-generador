@@ -77,6 +77,103 @@ function motorFormas({fillPolys,chains,fitConic,ellErr,ellPt,smoothPath,lab,name
     if(angulos.size<24)return null;
     return e;
   }
+// Los perfiles se reutilizan por separado, sin exigir reconocer la foto.
+  // La máscara de otra tela solo puede explicar un borde interior tapado.
+  let patrones=null;
+  function prepararPatrones(){
+    patrones=modelos.filter(m=>['Corazón','Estrella','Flor'].includes(m.nombre)).slice();
+    for(const [clave,nombre,aspecto] of [
+      ['191_0','Bigote',1.6],['190_0','Hoja de acebo',2.04],
+      ['193_31','Orilla de manga',1.39],['193_28','Nieve de pino',1.11],
+      ['193_22','Nieve ondulada',3.1],['193_23','Suela',.68],
+      ['193_24','Suela',.62],['193_8','Banda',2.44]
+    ]){
+      const p=perfilPieza(clave);
+      for(const a of giro(48)){
+        const c=Math.cos(a),s=Math.sin(a);
+        const r=p.map(([x,y])=>[x*aspecto*c-y*s,x*aspecto*s+y*c]);
+        const X=r.map(z=>z[0]),Y=r.map(z=>z[1]);
+        const ratio=(Math.max(...X)-Math.min(...X))/(Math.max(...Y)-Math.min(...Y));
+        const q=normalizar(r);
+        const hash=firma(fillPolys([q.map(([x,y])=>[N*x,N*y])],0,0,N,N),N,N);
+        patrones.push({nombre,q,hash,ratio});
+      }
+    }
+  }
+  function reconocerCapa(l,t,bw,bh,tipo,unir=false){
+    let mejor=comparar(l,t,bw,bh,tipo,unir);
+    if(!unir||mejor?.nota>.97)return mejor;
+    // Cuando la cinta tapa también la punta, la caja visible queda corta.
+    // Ampliar únicamente por el lado cubierto y exigir evidencia en la zona nueva.
+    for(const [x,y,dx,dy] of [[l+bw/2,t,0,-1],[l+bw/2,t+bh-1,0,1],[l,t+bh/2,-1,0],[l+bw-1,t+bh/2,1,0]]){
+      if(tipo(Math.floor(x),Math.floor(y))!==2)continue;
+      for(let k=1;k<=8;k++){
+        const u=Math.round(k*bw*.05)*dx,v=Math.round(k*bh*.05)*dy;
+        if(tipo(Math.floor(x)+u,Math.floor(y)+v)!==2)break;
+        const q=comparar(l+Math.min(u,0),t+Math.min(v,0),bw+Math.abs(u),bh+Math.abs(v),tipo,true);
+        if(q&&q.nota>(mejor?.nota||0))mejor=q;
+      }
+    }
+    return mejor;
+  }
+  function comparar(l,t,bw,bh,tipo,unir){
+    if(Math.min(bw,bh)<14)return null;
+    if(!patrones)prepararPatrones();
+    const propio=new Uint32Array(N),otra=new Uint32Array(N);
+    let visibles=0;
+    for(let j=0;j<N;j++)for(let i=0;i<N;i++){
+      const r=tipo(l+Math.floor((i+.5)*bw/N),t+Math.floor((j+.5)*bh/N));
+      if(r===1){propio[j]|=1<<i;visibles++}
+      if(r===2)otra[j]|=1<<i;
+    }
+    if(visibles<210)return null;
+    let mejor=null;
+    for(const m of patrones){
+      if(m.ratio&&Math.abs(Math.log(m.ratio*bh/bw))>.23)continue;
+      let fuera=0,hueco=0,tapado=0;
+      for(let y=0;y<N;y++){
+        const p=m.hash[y];
+        fuera+=bits(propio[y]&~p);
+        hueco+=bits(p&~propio[y]&~otra[y]);
+        tapado+=bits(p&otra[y]);
+        if(fuera+hueco>visibles*.105)break;
+      }
+      if(tapado>visibles*.58||unir&&tapado<visibles*.04)continue;
+      const nota=(visibles-fuera)/(visibles+hueco+tapado*.07);
+      if(nota<(unir ? .915 : .925)||mejor&&nota<=mejor.nota)continue;
+      mejor={nombre:m.nombre,nota,q:m.q.map(([x,y])=>[l+x*bw,t+y*bh])};
+    }
+    return mejor;
+  }
+  function recuperarAplicaciones(st){
+    const {W,pcs,lab}=st;
+    const regiones=pcs.filter(p=>!p.dead&&!p.fondo&&!p.capas&&!p.linea&&!p.border&&!p.forma);
+    const tipo=(p,q)=>(x,y)=>{
+      if(x<0||x>=W||y<0||y>=st.H)return 0;
+      const k=lab[y*W+x];
+      return k===p.id||k===q?.id?1:pcs[k]?.fondo?0:2;
+    };
+    let n=0;
+    for(const p of regiones){
+      if(p.dead)continue;
+      let mejor=reconocerCapa(p.x0,p.y0,p.x1-p.x0+1,p.y1-p.y0+1,tipo(p)),otra=null;
+      for(const q of regiones){
+        if(q===p||q.dead||q.capas||q.color!==p.color||Math.min(q.area,p.area)<.12*Math.max(q.area,p.area))continue;
+        const l=Math.min(p.x0,q.x0),t=Math.min(p.y0,q.y0),w=Math.max(p.x1,q.x1)-l+1,h=Math.max(p.y1,q.y1)-t+1;
+        if(w*h>4*(p.area+q.area))continue;
+        const resultado=reconocerCapa(l,t,w,h,tipo(p,q),true);
+        if(resultado&&resultado.nota>(mejor?.nota||0)){mejor=resultado;otra=q}
+      }
+      if(!mejor)continue;
+      if(otra){
+        for(let j=0;j<lab.length;j++)if(lab[j]===otra.id)lab[j]=p.id;
+        otra.dead=true;
+      }
+      p.capas=[mejor.q];p.name=mejor.nombre;p.manualColor=true;n++;
+    }
+    return n;
+  }
+
   function leer(im,manual=false){
     const escala=Math.min(1,800/Math.max(im.naturalWidth,im.naturalHeight));
     const c=document.createElement('canvas'),w=c.width=Math.round(im.naturalWidth*escala),h=c.height=Math.round(im.naturalHeight*escala);
@@ -164,6 +261,23 @@ function motorFormas({fillPolys,chains,fitConic,ellErr,ellPt,smoothPath,lab,name
       }
     }
 
+    const tipo=(u,v)=>(x,y)=>{
+      if(x<0||x>=w||y<0||y>=h)return 0;
+      const id=etiquetas[y*w+x];
+      return id===u.id||id===v?.id?1:id>0?2:0;
+    };
+    for(const u of regiones){
+      if(!u.area||u.ajuste||u.perfil)continue;
+      for(const v of regiones){
+        if(!v.area||v.ajuste||v.perfil||v.id<=u.id||u.color.some((a,i)=>Math.abs(a-v.color[i])>21))continue;
+        const l=Math.min(u.l,v.l),r=Math.max(u.r,v.r),t=Math.min(u.t,v.t),b=Math.max(u.b,v.b);
+        if((r-l)*(b-t)>4*(u.area+v.area)||Math.min(u.area,v.area)<.12*Math.max(u.area,v.area))continue;
+        const perfil=reconocerCapa(l,t,r-l+1,b-t+1,tipo(u,v),true);
+        if(!perfil)continue;
+        for(let y=v.t;y<=v.b;y++)for(let x=v.l;x<=v.r;x++)if(etiquetas[y*w+x]===v.id)etiquetas[y*w+x]=u.id;
+        Object.assign(u,{l,r,t,b,perfil,area:u.area+v.area});v.area=0;break;
+      }
+    }
     const piezas=[];
     let reconocidas=0;
     for(const reg of regiones.sort((a,b)=>b.area-a.area)){
@@ -186,6 +300,11 @@ function motorFormas({fillPolys,chains,fitConic,ellErr,ellPt,smoothPath,lab,name
       const fondoEn=([x,y])=>etiquetas[Math.floor(y)*w+Math.floor(x)]===-1;
       const huecos=reg.ajuste?[]:loops.slice(1).filter(o=>o.pts.some(([x,y])=>[[x,y],[x-1,y],[x,y-1],[x-1,y-1]].some(fondoEn)));
       let nombre='',capas=[];
+      const perfil=reg.perfil||(!huecos.length&&!reg.ajuste&&reconocerCapa(l,t,bw,bh,tipo(reg)));
+      if(perfil){
+        piezas.push({nombre:perfil.nombre,color:nameColor(lab(...color.map(Math.round))),cant:1,nota:'',capas:[perfil.q],guias:[],area});
+        reconocidas+=area;continue;
+      }
       const exterior=loops[0].pts;
       let e=reg.ajuste||elipse(exterior);
       if(!e&&libres.length>bordes.length*.34)e=elipse(libres);
@@ -251,5 +370,5 @@ function motorFormas({fillPolys,chains,fitConic,ellErr,ellPt,smoothPath,lab,name
     }
     return {w,h,piezas};
   }
-  return {leer,firma,parecido,clasificar};
+  return {leer,firma,parecido,clasificar,recuperarAplicaciones};
 }

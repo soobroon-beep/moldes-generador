@@ -186,6 +186,20 @@ details.more{margin-top:14px}details.more summary{cursor:pointer;font-weight:700
 </style>
 <section class="view" id="v-molde" hidden>
   <div class="rb"><h2 id="rbT">Molde</h2><p id="balance"></p><button id="otraRevision">Revisar con IA · enviar foto y contornos</button><details><summary>Ver la revisión completa</summary><ul id="rbL"></ul></details></div>
+  <details class="card" id="comparar" open>
+    <summary style="cursor:pointer;font-weight:700">Comparar cada pieza con la foto</summary>
+    <div style="display:flex;gap:8px;margin:12px 0">
+      <button id="atrasVista" aria-label="Pieza anterior">←</button>
+      <select id="listaVista" aria-label="Pieza para comparar" style="flex:1;min-width:0"></select>
+      <button id="sigueVista" aria-label="Pieza siguiente">→</button>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+      <canvas id="fotoVista" aria-label="Contorno en la foto" style="width:100%;height:clamp(180px,37vw,400px);object-fit:contain"></canvas>
+      <canvas id="piezaVista" aria-label="Pieza completa" style="width:100%;height:clamp(180px,37vw,400px);object-fit:contain;background:#f3eff2;border-radius:12px"></canvas>
+    </div>
+    <p id="datoVista" aria-live="polite"></p>
+    <p class="muted">El contorno rosa muestra dónde se colocaría la pieza. La vista de color incluye la parte que quedaría cubierta. Las dos vistas usan escalas distintas.</p>
+  </details>
   <div class="card">
     <div class="dl">
       <button class="pri" id="dPdf">Descargar PDF para plotter (60 cm)</button>
@@ -275,6 +289,8 @@ details.more{margin-top:14px}details.more summary{cursor:pointer;font-weight:700
 <script src="regalos.js"></script>
 <script src="corona.js"></script>
 <script src="filtros.js"></script>
+<script src="perfiles.js"></script>
+<script src="taller.js"></script>
 <script>
 {
 const $=s=>document.querySelector(s);
@@ -330,7 +346,7 @@ function crearPlantilla(familia,trio){
   if(familia==='pareja'&&!medidas)return false;
   const scale=950/Math.max(st.img.naturalWidth,st.img.naturalHeight);
   const W=familia==='formas'?trio.w:Math.round(st.img.naturalWidth*scale),H=familia==='formas'?trio.h:Math.round(st.img.naturalHeight*scale);
-  const piezas=familia==='galleta'?coronaGalleta(trio,W,H,chaikin):familia==='formas'?trio.piezas:familia==='regalos'?patronesRegalo(trio,W,H,chaikin):trio?trazarTacitas(trio,W,H,chaikin):familia==='santa'?patronSanta(W,H,chaikin):patronesPareja(medidas,W,H,chaikin);
+  const piezas=familia==='taller'?piezasTaller(trio,W,H):familia==='galleta'?coronaGalleta(trio,W,H,chaikin):familia==='formas'?trio.piezas:familia==='regalos'?patronesRegalo(trio,W,H,chaikin):trio?trazarTacitas(trio,W,H,chaikin):familia==='santa'?patronSanta(W,H,chaikin):patronesPareja(medidas,W,H,chaikin);
   cargarCapas(W,H,piezas);
   st.plantilla=familia;
   if(familia==='formas'){suggest(true);refresh()}
@@ -376,7 +392,8 @@ async function crear(soloLocal=false){
     const seleccion=$('#familia').value;
     const registro=['auto','galleta'].includes(seleccion)?localizarGalleta(st.img):null;
     if(!registro&&seleccion==='galleta')return rechazarFoto('No localicé los ojos, el moño y la vela. Usa la foto frontal de la corona completa.');
-    const familia=registro?'galleta':seleccion==='auto'?reconocerFamilia(st.img):seleccion;
+    const conjunto=seleccion==='auto'&&!registro?ubicarConjunto(st.img):null;
+    const familia=conjunto?'taller':registro?'galleta':seleccion==='auto'?reconocerFamilia(st.img):seleccion;
     const trio=seleccion==='auto'&&!familia?detectarTacitas(st.img):null;
     const regalos=seleccion==='auto'&&!trio&&!familia?reconocerRegalos(st.img):null;
     const plano=(!trio&&!regalos&&!familia)||seleccion==='formas'?formas.leer(st.img,seleccion==='formas'):null;
@@ -385,12 +402,13 @@ async function crear(soloLocal=false){
     st.plantilla=false;st.pendientes=[];st.sinRecortador=false;
   $('#oAlto').value=$('#mAlto').value;st.matEdit=false;st.insEdit=false;st.rev=null;$('#oMat').value='';$('#oIns').value='';
 
-    const titulo=registro?'Corona de galleta con vela':regalos?'Regalos · '+regalos.figuras.map(f=>f.personaje).join(', '):trio?'Tacitas · '+trio.caras.map(a=>a.tipo).join(', '):familia==='santa'?'Santa':familia==='pareja'?'Cortineros de pingüinos':st.file.name.replace(/\.[^.]+$/,'');
+    const titulo=conjunto?(conjunto.id===2?'Pino de muñecos músicos':conjunto.id?'Pino de galleta bebé':'Corona de Santa con bastón'):registro?'Corona de galleta con vela':regalos?'Regalos · '+regalos.figuras.map(f=>f.personaje).join(', '):trio?'Tacitas · '+trio.caras.map(a=>a.tipo).join(', '):familia==='santa'?'Santa':familia==='pareja'?'Cortineros de pingüinos':st.file.name.replace(/\.[^.]+$/,'');
     for(const [id,sugerencia] of [['#mNum','Borrador'],['#mNom',titulo]]){
       const campo=$(id);
       if(!campo.value.trim()||campo.dataset.sugerencia===campo.value)campo.value=campo.dataset.sugerencia=sugerencia;
     }
-    if(registro)hecho=crearPlantilla('galleta',registro);
+    if(conjunto)hecho=crearPlantilla('taller',conjunto);
+    else if(registro)hecho=crearPlantilla('galleta',registro);
     else if(plano)hecho=crearPlantilla('formas',plano);
     else if(regalos)hecho=crearPlantilla('regalos',regalos);
     else if(trio)hecho=crearPlantilla('tacitas',trio);
@@ -398,20 +416,23 @@ async function crear(soloLocal=false){
     const online=st.conIA&&provider();
     if(!hecho&&online&&!(await esDibujo())){
       try{
-        const res=await piezasIA();await despieceSAM(res);
+        const res=await piezasIA();await prepararInventario(res);
         hecho=st.pcs.some(p=>!p.dead&&!p.linea&&!p.fondo);
       }catch(error){console.warn('Inventario no disponible',error)}
     }
     if(!hecho){
       // Si falló la lectura libre, rescatar un patrón local antes de segmentar.
+      const otro=seleccion!=='auto'&&ubicarConjunto(st.img);
       const rescate=seleccion!=='auto'&&localizarGalleta(st.img);
-      if(rescate)hecho=crearPlantilla('galleta',rescate);
+      if(otro)hecho=crearPlantilla('taller',otro);
+      else if(rescate)hecho=crearPlantilla('galleta',rescate);
       else if(await segment({det})===false)return;
     }
     paso('2 de 7 · Suavizando líneas y revisando contornos…');await tick();
     if(st.lectura){
       tonosInteriores(st,lab,nameColor);
-      if(reunirBase(st,chaikin)){stats(false);renumber();st.labOrig=st.lab.slice()}
+      const corona=reunirBase(st,chaikin);
+      if(formas.recuperarAplicaciones(st)||corona){stats(false);renumber();st.labOrig=st.lab.slice()}
     }
     geometry();
     paso('3 de 7 · Reconstruyendo las partes cubiertas…');await tick();
@@ -480,7 +501,25 @@ async function revisarYCompletar(){
 $('#otraRevision').onclick=async()=>{
   if(!STRIP||!st.pcs.length)return;
   st.conIA=true;
-  try{await revisarYCompletar()}finally{busy('')}
+  try{
+    if(st.lectura&&st.rev?.sig===sig()&&!st.undo.length&&st.pcs.some(p=>!p.dead&&!p.fondo&&/^Silueta [0-9]+$/.test(p.name))&&provider()){
+      // Mantener el primer resultado si el proveedor no consigue identificar capas.
+      const copia={...st};
+      try{
+        busy('Buscando piezas completas a partir de la foto original…');
+        const inventario=await piezasIA();
+        if(inventario.piezas.length>=2){
+          await prepararInventario(inventario);
+          if(st.pcs.filter(p=>!p.fondo&&!p.dead).length<2)throw new Error('Faltan capas');
+          st.lectura=null;st.faltan=[];st.rev=null;
+          buildMolde();
+        }
+      }catch(error){
+        Object.assign(st,copia);refresh();buildMolde();
+      }
+    }
+    await revisarYCompletar();
+  }finally{busy('')}
 };
 function ajustarRedondas(){
   // Ajustar solo arcos visibles que rodean suficientemente el centro.
@@ -1003,7 +1042,7 @@ Reglas del despiece de Gaby:
   · CARA: trompa/hocico, nariz, fosas de la nariz, boca, lengua, chapitas o mejillas, copete o fleco, bigote, barba.
   · ROPA Y ADORNOS: gorro y su orilla, borla, bufanda (cada tira), botones, moños, tapitas de esferas, franjas, rayas, adornos de bastones, estrellas, copos, hojitas.
   · CUERPO: cuerpo, panza o pecho, brazos, alas, piernas, pesuñas o patas, plantas de las patas, cola.
-- En las piezas irregulares tapadas incluye "contorno": de 10 a 32 puntos [x,y] en orden alrededor de la silueta COMPLETA, usando porcentajes de la FOTO igual que puntos. Continúa las curvas por debajo de lo que tapa la pieza. Incluye las puntas y las hendiduras. Para piezas redondas usa la caja completa y forma.
+- En TODAS las piezas irregulares, completas o tapadas, incluye "contorno": de 10 a 32 puntos [x,y] en orden alrededor de la silueta COMPLETA, usando porcentajes de la FOTO igual que puntos. Continúa las curvas por debajo de lo que tapa la pieza. Incluye las puntas y las hendiduras. Para piezas redondas usa la caja completa y forma.
 - Como en los cortineros de Gaby, distingue cabeza, cara, cuerpo, pancita, alitas distintas, patas, regalo, tapa, listón y moño cuando aparezcan. En Santa separa barba, bigote, cejas, nariz, cada capa de ojos, gorro base y cada franja de forma diferente. Sólo piezas presentes en la foto.
 - Las piezas de atrás van completas (la cabeza completa aunque la tape el gorro). Ordena la lista de ATRÁS hacia ADELANTE.
 - Adornos que se repiten muchísimo (hojitas de una corona) van como UNA pieza de muestra con cantidad (por ejemplo 40).
@@ -1073,6 +1112,48 @@ function rescatarCapas(res){
   cargarCapas(W,H,piezas);
   st.pendientes=pendientes;st.sinRecortador=true;
   return true;
+}
+
+// Conservar los contornos completos cuando el inventario ya los especifica.
+// Pedir por grupos las siluetas irregulares que no se puedan reconstruir de la caja.
+async function prepararInventario(res){
+  const lista=res.piezas.filter(p=>p&&typeof p==='object'&&p.nombre);
+  if(!lista.length)throw new Error('Inventario sin nombres');
+  const pendientes=[];
+  for(const [id,p] of lista.entries()){
+    if(trazadoDeclarado(p,st.img.naturalWidth,st.img.naturalHeight))continue;
+    pendientes.push({id,nombre:p.nombre,caja:p.caja,color:p.color,puntos:p.puntos});
+  }
+  if(pendientes.length){
+    const foto=await photoBlob();
+    for(let i=0;i<pendientes.length;i+=7){
+      const grupo=pendientes.slice(i,i+7);
+      busy('Reconstruyendo capas completas · '+Math.min(i+7,pendientes.length)+' de '+pendientes.length);
+      try{
+        const datos=await aiJSON(`Dibuja cada una de estas piezas de fieltro entera, como se cortaría ANTES de armar. No dibujes las manchas visibles ni dejes muescas por solapes. Completa por debajo del pelo, gorro, cara, manos, letras, apliques o bordados. Conserva puntas y asimetrías reales. Usa las coordenadas de la foto completa, porcentajes x,y de 0 a 100. Respeta cada id. Devuelve solo {"piezas":[{"id":0,"contorno":[[x,y],...]}]} con 16 a 48 puntos ordenados por perímetro. Si no identificas la pieza, omítela.\n${JSON.stringify(grupo)}`,[foto]);
+        if(!Array.isArray(datos?.piezas))break;
+        for(const r of datos.piezas){
+          const ref=grupo.find(p=>p.id===r?.id);
+          if(!ref||!Array.isArray(r.contorno)||r.contorno.length<8)continue;
+          const q=capaVectorial(r.contorno,100,100);
+          if(!q)continue;
+          if(Array.isArray(ref.caja)&&ref.caja.length===4){
+            const [l,t,x,y]=ref.caja.map(Number);
+            const xs=q.map(v=>v[0]),ys=q.map(v=>v[1]);
+            const a=Math.min(...xs),b=Math.min(...ys),c=Math.max(...xs),d=Math.max(...ys);
+            const iw=Math.max(0,Math.min(c,x)-Math.max(l,a)),ih=Math.max(0,Math.min(d,y)-Math.max(t,b));
+            if(iw*ih<.53*(x-l)*(y-t)||(c-a)*(d-b)>4*(x-l)*(y-t))continue;
+          }
+          lista[r.id].contorno=r.contorno;
+        }
+      }catch(error){console.warn('Contornos adicionales no disponibles',error);break}
+    }
+  }
+  res.piezas=lista;
+  if(lista.every(p=>trazadoDeclarado(p,st.img.naturalWidth,st.img.naturalHeight))&&rescatarCapas(res)){
+    st.sinRecortador=false;return;
+  }
+  await despieceSAM(res);
 }
 
 async function despieceSAM(res){
@@ -1413,7 +1494,7 @@ let STRIP=null,PAGES=[],TR=null;
 function layoutStrip(){
   const s=mmPerPx(),[fx,fy,fx1,fy1]=st.fb,FW=(fx1-fx)*s,FH=(fy1-fy)*s,aw=PLOT-2*MG,cwid=Math.floor(aw/RES);
   const lw=+$('#oLinea').value,k=+$('#oTexto').value,num=$('#mNum').value.trim(),nom=$('#mNom').value.trim(),nm=num?'#'+num:'';
-  const modo='piezas',aviso=st.plantilla==='galleta'?'Corona de galleta · plantilla 918 ajustada a la foto. Revisa la escala y las piezas ocultas antes de cortar.':st.plantilla==='formas'?'Trazado local. Comprueba las siluetas y las cantidades.':['regalos','tacitas'].includes(st.plantilla)?'Despiece local estimado. Revisa los adornos, las partes ocultas y las cantidades antes de cortar.':st.plantilla?'Plantilla de referencia. Revisa adornos y medidas o selecciona Despiece libre con IA para otro diseño.':'';
+  const modo='piezas',aviso=st.plantilla==='taller'?'Despiece ajustado a un modelo de referencia. Verifica cantidades, escala y detalles antes de cortar.':st.plantilla==='galleta'?'Corona de galleta · plantilla 918 ajustada a la foto. Revisa la escala y las piezas ocultas antes de cortar.':st.plantilla==='formas'?'Trazado local. Comprueba las siluetas y las cantidades.':['regalos','tacitas'].includes(st.plantilla)?'Despiece local estimado. Revisa los adornos, las partes ocultas y las cantidades antes de cortar.':st.plantilla?'Plantilla de referencia. Revisa adornos y medidas o selecciona Despiece libre con IA para otro diseño.':'';
   const pk=new Pk(cwid),placed=[],warn=[];
   const preMark=(x,y,w,h)=>{for(let j=Math.max(0,Math.floor(y/RES));j<Math.ceil((y+h)/RES);j++){const rr=pk.rows[j]||(pk.rows[j]=new Uint8Array(pk.w));for(let i=Math.max(0,Math.floor(x/RES));i<Math.min(pk.w,Math.ceil((x+w)/RES));i++)if(!rr[i]){rr[i]=1;pk.cnt[j]=(pk.cnt[j]||0)+1}}};TR={drawn:new Set(),labeled:new Set(),sizeErr:0};
   {const NS=Math.min(36,150/(Math.max(4,nm.length)*.72)),wC=Math.max(Math.max(4,nm.length)*NS*.72,72)+4;preMark(0,0,wC,NS+50);preMark(aw-wC,0,wC,NS+50);preMark(aw/2-130,0,260,28)}
@@ -1474,12 +1555,55 @@ function tilePages(){const [PW,PH]=[215.9,279.4],m=7.5,hd=10,aw=PW-2*m,ah=PH-2*m
       {t:'text',x:m,y:m+5,s:3.6,txt:`${num?'#'+num+' · ':''}${set.marca}`,a:'start',b:1},{t:'text',x:PW-m,y:m+5,s:3.6,txt:`Hoja ${i}/${n} · fila ${r+1}, columna ${c+1}`,a:'end',b:1}];
     if(c<cols-1)it.push({t:'text',x:PW-m,y:PH-m-1,s:3,txt:`a la derecha va la hoja ${i+1}`,a:'end',o:.7});if(r<rows-1)it.push({t:'text',x:m,y:PH-m-1,s:3,txt:`abajo va la hoja ${i+cols}`,a:'start',o:.7});
     out.push({w:PW,h:PH,items:it,cap:`fila ${r+1}, columna ${c+1}`})}return out}
+// El mismo perímetro que se usa para el corte, antes de girarlo para el plotter.
+function compararConFoto(){
+  const opciones=$('#listaVista'),foto=$('#fotoVista'),aislada=$('#piezaVista');
+  const visibles=st.pcs.filter(p=>!p.dead&&!p.fondo&&!p.linea&&!p._dup);
+  const orden=[...visibles].sort((p,q)=>q.area-p.area);
+  const anterior=opciones.value;
+  opciones.replaceChildren(...orden.map(p=>new Option(p.name||'Pieza '+p.num,p.id)));
+  if(orden.some(p=>String(p.id)===anterior))opciones.value=anterior;
+  function pintar(){
+    const pieza=st.pcs[+opciones.value];if(!pieza||!orden.length)return;
+    const s=shapeOf(pieza);
+    const curvas=s.poly||chains(s.bw,s.bh,(x,y)=>s.F[y*s.bw+x]?1:-1,0,0,false,true).filter(q=>q.closed).map(q=>q.pts);
+    const color=pal().find(c=>c.n===pieza.color)?.h||'#bbb';
+    const escala=Math.min(780/st.W,840/st.H);
+    foto.width=Math.round(st.W*escala);foto.height=Math.round(st.H*escala);
+    const f=foto.getContext('2d');f.drawImage(st.img,0,0,foto.width,foto.height);
+    f.scale(escala,escala);f.translate(s.x0,s.y0);
+    const borde=new Path2D();
+    for(const curva of curvas){
+      curva.forEach(([x,y],i)=>i?borde.lineTo(x,y):borde.moveTo(x,y));borde.closePath();
+    }
+    f.strokeStyle='white';f.lineWidth=6/escala;f.stroke(borde);
+    f.strokeStyle='#aa005c';f.lineWidth=3/escala;f.stroke(borde);
+    aislada.width=760;aislada.height=580;
+    const a=aislada.getContext('2d'),k=Math.min(700/s.bw,520/s.bh);
+    a.translate((760-s.bw*k)/2,(580-s.bh*k)/2);a.scale(k,k);
+    a.fillStyle=color;a.fill(borde,'evenodd');a.lineWidth=3/k;a.strokeStyle='#251b28';a.stroke(borde);
+    a.clip(borde,'evenodd');a.setLineDash([9/k,7/k]);a.lineWidth=2.4/k;
+    a.strokeStyle=['Negro','Azul marino','Vino','Verde pino'].includes(pieza.color)?'#fff':'#402b3a';
+    for(const cerrado of [true,false])for(const q of (cerrado?pieza.guias:pieza.lineas)||[]){
+      a.beginPath();q.forEach(([x,y],i)=>i?a.lineTo(x-s.x0,y-s.y0):a.moveTo(x-s.x0,y-s.y0));
+      if(cerrado)a.closePath();a.stroke();
+    }
+    $('#datoVista').textContent=label(pieza)+' · '+(opciones.selectedIndex+1)+' de '+orden.length;
+  }
+  opciones.onchange=pintar;
+  for(const [boton,inc] of [['#atrasVista',-1],['#sigueVista',1]])$(boton).onclick=()=>{
+    opciones.selectedIndex=(opciones.selectedIndex+inc+orden.length)%orden.length;pintar();
+  };
+  pintar();
+}
+
 function buildMolde(){
   if(!st.pcs.length)return;if(!$('#oAlto').value)$('#oAlto').value=$('#mAlto').value;
   if(!st.matEdit)$('#oMat').value=autoMat();if(!st.insEdit&&!$('#oIns').value)$('#oIns').value=INS;
   const t0=performance.now();layoutStrip();PAGES=$('#oSal').value==='carta'?tilePages():[];
   const w=STRIP.warn.length?` Ojo: ${STRIP.warn.length} pieza(s) miden más de 58 cm y no caben ni giradas (${STRIP.warn.map(p=>p.num).join(', ')}): bájale la altura real o pártelas.`:'';
   $('#mInfo').textContent=`Tira de plotter: 60 cm de ancho × ${(STRIP.h/10).toFixed(1)} cm de alto · ${STRIP.modo==='armada'?'figura armada':'piezas acomodadas'}${PAGES.length?` · ${PAGES.length} hojas carta`:''}. ${STRIP.aviso}${w}`;
+  compararConFoto();
   $('#pages').innerHTML=`<div class="strip"><div class="pg">${toSVG(STRIP)}</div><div class="pgcap">Tira para plotter · 60 × ${(STRIP.h/10).toFixed(1)} cm</div></div>`+(PAGES.length?`<div class="tiles">${PAGES.map((p,i)=>`<div><div class="pg">${toSVG(p)}</div><div class="pgcap">Hoja ${i+1}/${PAGES.length} · ${esc(p.cap)}</div></div>`).join('')}</div>`:'');
   console.log('molde en',Math.round(performance.now()-t0),'ms');
 }
@@ -1525,6 +1649,7 @@ const EXPORTS={
 /* ---------- Revisión antes de entregar: varios filtros ---------- */
 function checks(){
   const C=[],add=(ok,t,d,fix)=>C.push({ok,t,d,fix}),v=st.pcs.filter(p=>!p.dead&&!p.fondo&&!p.linea).sort((a,b)=>a.num-b.num),S=STRIP,s=mmPerPx();
+  if(st.plantilla==='taller')add('warn','Patrón de referencia','La foto se ajustó a un diseño conocido. Verifica los detalles y las cantidades.');
   if(st.lectura)add('warn','Borrador por capas',st.lectura.parcial?'Solo se conservaron las zonas principales. Marca las demás en Piezas.':!st.lectura.multiple?'Revisa las zonas detectadas por color y confirma los nombres.':'Se compararon tres escalas para reducir fragmentos. Revisa las aplicaciones pequeñas y los bordes ocultos.');
   if(st.sinRecortador)add('warn','Revisar siluetas estimadas','El recortador no respondió. Se conservaron los contornos y formas declarados en el inventario.');
   if(st.pendientes?.length)add('err','Falta trazar',st.pendientes.join(', '));
@@ -1569,13 +1694,14 @@ async function fullReview(force){const C=checks();if(force||!st.rev||st.rev.sig!
 function revHTML(C){const ic={ok:'✓',warn:'!',err:'✕'};return C.map(c=>`<li class="${c.ok}"><span class="ic">${ic[c.ok]}</span><div><b>${esc(c.t)}</b><div class="muted">${esc(c.d)}</div>${c.fix?`<button data-fix="${c.fix}">Corregir</button>`:''}</div></li>`).join('')}
 function renderRev(C){const errs=C.filter(c=>c.ok==='err').length,w=C.filter(c=>c.ok==='warn').length,t=st.lectura?(errs?'Borrador con '+errs+' problema(s) para revisar':'Borrador para revisar'):errs?`Hay ${errs} problema(s) que revisar`:w?`Molde listo, con ${w} aviso(s)`:'Molde listo y revisado';
   const ultima=st.rev?.sig===sig()?st.rev.ai:null;
-  $('#balance').textContent=(st.lectura?'Borrador de zonas principales. ':'')+(ultima?.d||'Revisa los contornos antes de cortar.');
+  const pendientes=st.pcs.filter(p=>!p.dead&&!p.fondo&&!p.linea&&(!p.name||/^Silueta [0-9]+$/.test(p.name))).length;
+  $('#balance').textContent=(st.lectura?(pendientes?pendientes+' zonas siguen sin identificar. Pueden ser fragmentos. ':'Comprueba las piezas estimadas antes de cortar. '):'')+(ultima?.d||'Revisa los contornos antes de cortar.');
   $('#revL').innerHTML=revHTML(C);$('#revT').textContent=t;$('#revGo').textContent=errs?'Descargar de todos modos':'Descargar';$('#revGo').className=errs?'':'pri';
   $('#rbT').textContent=t;$('#rbT').className=errs?'bad':'good';$('#rbL').innerHTML=revHTML(C)}
 async function runExport(kind){if(!st.pcs.length)return toast('Primero crea un molde');revKind=kind;buildMolde();
   if(st.rev&&st.rev.sig===sig()){const C=checks();C.push(st.rev.ai);renderRev(C);if(!st.lectura&&!C.some(c=>c.ok==='err'))return doExport()}
   busy('Revisando el molde…');try{await fullReview()}finally{busy('')}$('#rev').hidden=false}
-async function doExport(){if(!st.pcs.length||!STRIP)return toast('Primero crea un molde');$('#rev').hidden=true;busy('Preparando el archivo…');await tick();try{const ok=await EXPORTS[revKind]();if(ok!==false){rememberModel();toast('Listo. Lo aprendí para el próximo molde.')}}catch(e){console.error(e);toast('Algo falló al crear el archivo')}finally{busy('')}}
+async function doExport(){if(!st.pcs.length||!STRIP)return toast('Primero crea un molde');$('#rev').hidden=true;busy('Preparando el archivo…');await tick();try{const ok=await EXPORTS[revKind]();if(ok!==false){if(st.lectura){toast('Descargado. El borrador provisional no se usará para reconocer otras fotos.');return}rememberModel();toast('Listo. Lo aprendí para el próximo molde.')}}catch(e){console.error(e);toast('Algo falló al crear el archivo')}finally{busy('')}}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-fix]');if(!b)return;if(b.dataset.fix==='ort'){for(const p of st.pcs){if(p.name)p.name=fixText(p.name);if(p.nota)p.nota=fixText(p.nota)}list()}if(b.dataset.fix==='mat'){st.matEdit=false}buildMolde();const C=checks();if(st.rev)C.push(st.rev.ai);renderRev(C)});
 $('#revX').addEventListener('click',()=>{$('#rev').hidden=true});
 $('#revGo').addEventListener('click',doExport);
