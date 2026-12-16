@@ -15,8 +15,8 @@ const pieza=(o)=>({nombre:'x',figura:'',color:'Rojo',cant:1,nota:'',rec:[1],caja
 {const M=nuevo(),base=Masc.deCurvas([circ(300,300,150)]),n=18,onda=Masc.deCurvas([Array.from({length:1440},(_,i)=>{const t=i*Math.PI/720,u=(t*n/(2*Math.PI))%1*2-1,r=158+26*Math.sqrt(1-u*u);return[300+r*Math.cos(t),300+r*Math.sin(t)]})]),tapa=Masc.deCurvas([[[300,300],[600,200],[600,400]]]);const b=pieza({vis:base,lleno:base}),p=pieza({forma:'ondas',base:b,vis:Masc.quita(onda,base,tapa)}),q=pieza({vis:tapa});M.P=[p,b,q];M.ondas(p);assert.equal(p.onda.n,n);assert(Masc.iou(p.lleno,onda)>.96)}
 // 5. iguales en espejo: una sola vez con la cantidad sumada
 {const M=nuevo(),A=[[50,50],[120,60],[90,140]],B=A.map(([x,y])=>[400-x,y]);M.P=[A,B].map(P=>{const l=Masc.deCurvas([P]);return pieza({nombre:'Hoja',vis:l,lleno:l,curvas:[P],toca:0})});const r=M.iguales();assert.equal(r.length,1);assert.equal(r[0].total,2)}
-// 6. iris que casi toca la orilla del ojo: queda recortado justo con ella, sin doble línea
-{const M=nuevo(),ojo=circ(300,300,40),iris=circ(318,300,20),P=M.recortaCurva(M.apoya(iris,ojo,3),ojo);assert(P);const r=P.map(([x,y])=>Math.hypot(x-300,y-300)),mx=Math.max(...r);assert(mx<=40.6&&mx>=39.4,'iris '+mx)}
+// 6. iris que se sale del ojo: se recorta con la orilla y el resto sigue redondo
+{const M=nuevo(),ojo=circ(300,300,40),iris=circ(325,300,22),P=M.recortaCurva(iris,ojo);assert(P);for(const [x,y] of P){assert(Math.hypot(x-300,y-300)<40.7);assert(Math.abs(Math.hypot(x-325,y-300)-22)<.8||Math.abs(Math.hypot(x-300,y-300)-40)<.8)}}
 // 7. la curva limpia conserva las puntas
 {const M=nuevo(),t=[[0,0],[100,0],[50,120]],P=M.suaviza(t);assert(t.every(a=>P.some(b=>Math.hypot(a[0]-b[0],a[1]-b[1])<1)))}
 console.log('Geometría del motor: todo bien');

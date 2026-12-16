@@ -425,16 +425,13 @@ Responde SOLO JSON: {"ojos":[{"imagen":1,"capas":[{"nombre":"Ojo","color":"Blanc
       q.capas.forEach((c,i)=>{if(!c||total[i].length<5||!c.nombre)return;const nom=String(c.nombre).trim().slice(0,30),tam=.016;let P=this.iman(this.suaviza(total[i].map(f)),o.g,x0,y0,l*tam);let M=Masc.deCurvas([P]);if(M.n<6)return;
         if(c.forma==='ovalo'||/brillo/i.test(nom)){const e=this.conica(P);if(e&&Masc.iou(Masc.deCurvas([e]),M)>.8)P=e}
         // iris, pupila y brillo nunca se salen del ojo: se recortan con su misma orilla
-        if(dentro&&!/pesta/i.test(nom)){if(!/brillo/i.test(nom))P=this.apoya(P,dentro,l*.026);P=this.recortaCurva(P,dentro);if(!P)return;M=Masc.deCurvas([P])}
+        if(dentro&&!/pesta/i.test(nom)){P=this.recortaCurva(P,dentro);if(!P)return;M=Masc.deCurvas([P])}
         if(!/pesta/i.test(nom)&&!/brillo/i.test(nom))dentro=P;
         capas.push(Object.assign(this.nueva({nombre:nom,figura:o.p[0].figura,color:c.color,cantidad:1}),{curvas:[P],lleno:M,vis:M,fija:true,toca:0,ojo:o,caja:[M.x,M.y,M.x+M.w,M.y+M.h]}))});
       if(!capas.length)continue;const idx=Math.min(...o.p.map(p=>this.P.indexOf(p)).filter(i=>i>=0)),pon=idx<0?this.P.length:idx;
       // bordados que la IA había apuntado encima del ojo (pestañas) ya no hacen falta si salieron como pieza
       if(capas.some(c=>/pesta/i.test(c.nombre)))this.bord=this.bord.filter(b=>!/pesta/i.test(b.nombre));
       for(const b of this.bord)if(o.p.includes(b.sobre))b.sobre=null;this.P=this.P.filter(p=>!o.p.includes(p));for(const p of this.P){if(o.p.includes(p.igual))p.igual=null}this.P.splice(Math.min(pon,this.P.length),0,...capas);o.p=capas}}
-  // si la pieza casi toca la orilla del ojo, la toca de verdad: se estira hasta pasarla y luego se recorta con ella (una sola línea, no dos)
-  apoya(P,Q,tol){let cx=0,cy=0;for(const [x,y] of Q){cx+=x;cy+=y}cx/=Q.length;cy/=Q.length;const n=P.length,t=P.map(([x,y])=>{let b=1e9,q=null;for(const z of Q){const d=(z[0]-x)**2+(z[1]-y)**2;if(d<b){b=d;q=z}}return[Math.sqrt(b),q]}),f=t.map(([d])=>d<tol?1:d<tol*1.8?(tol*1.8-d)/(tol*.8):0);
-    return P.map(([x,y],i)=>{let s=0,k=0;const v=Math.max(4,Math.round(n*.035));for(let j=-v;j<=v;j++){s+=f[(i+j+n)%n];k++}s/=k;const q=t[i][1],l=Math.hypot(q[0]-cx,q[1]-cy)||1,X=q[0]+(q[0]-cx)/l*tol,Y=q[1]+(q[1]-cy)/l*tol;return[x+(X-x)*s,y+(Y-y)*s]})}
   // lo de P que cae dentro de Q, en curva exacta (se trabaja a 8 veces la escala para no perder forma en piezas chicas)
   recortaCurva(P,Q){const k=8,E=L=>L.map(([x,y])=>[x*k,y*k]),a=Masc.deCurvas([E(P)]),b=Masc.deCurvas([E(Q)]),m=Masc.comunes(a,b);if(!m||m.n<a.n*.25)return null;if(m.n>a.n*.995)return P;const c=Masc.curvas(Masc.limpia(m,.2),3)[0];return c&&c.filter((_,i)=>i%3===0).map(([x,y])=>[x/k,y/k])}
 
