@@ -26,9 +26,9 @@ const fs=require('node:fs');
     await p.evaluate(()=>__show('foto'));
     await p.selectOption('#familia','libre');
     await p.click('#goPiezas');
-    await p.waitForSelector('#sinMolde',{timeout:30000});
-    assert.deepEqual(await p.evaluate(()=>[__st.pcs.length,__strip(),document.querySelector('#v-molde').hidden]),[0,null,true]);
+    await p.waitForSelector('#v-molde',{timeout:30000});
+    assert.deepEqual(await p.evaluate(()=>[__st.plantilla,__strip().drawn.size,document.querySelector('#sinMolde').hidden]),['galleta',37,true]);
     assert.deepEqual(errors,[]);
-    console.log('OK: foto sin número, cabeza completa y rechazo de regiones sin identificar.');
+    console.log('OK: foto sin número, cabeza completa y recuperación sin conexión.');
   }finally{await b.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

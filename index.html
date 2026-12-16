@@ -102,11 +102,12 @@ section.view[hidden]{display:none}
         <option value="pareja">Cortineros de dos pingüinos con regalo · plantilla ajustable</option>
       </select>
       <p id="familiaNota" class="muted" hidden>Para dos pingüinos de frente, con los picos y las patas visibles. Ajusta las piezas base a la foto. Revisa colores, cantidades y adornos.</p>
-      <label><input id="autoLocal" type="checkbox" checked> Crear al subir si se reconoce en este dispositivo</label>
-      <p class="muted" id="localNota">Incluye tríos de tacitas con jarra y personajes de frente con regalos y moño grande (renos, pingüinos o duendes). También reconoce siluetas de color sobre fondo liso. Las medidas y los adornos son aproximados. Para otros diseños, pulsa Crear molde.</p>
+      <label><input id="autoLocal" type="checkbox" checked> Crear un borrador al subir la foto</label>
+      <label><input id="autoIA" type="checkbox"> Usar también la IA al subir la foto</label>
+      <p class="muted" id="localNota">La primera lectura se hace en tu dispositivo. Al activar la IA o pulsar Crear molde, se envían la foto y los contornos al proveedor de IA de Ajustes. Sin conexión se conserva la revisión local.</p>
       <p role="alert" id="sinMolde" hidden></p>
       <button class="pri" id="goPiezas" disabled style="width:100%;min-height:56px;font-size:18px">Crear molde</button>
-      <p class="muted" style="margin:8px 0 0">La app busca todas las piezas, les pone nombre y color, arma el molde a tamaño real y lo revisa. Tarda como un minuto.</p>
+      <p class="muted" style="margin:8px 0 0">Se revisan las formas, las líneas, las zonas ocultas, los nombres y los colores. La revisión final puede tardar unos minutos.</p>
     </div>
   </div>
 </section>
@@ -184,7 +185,7 @@ details.more{margin-top:14px}details.more summary{cursor:pointer;font-weight:700
 .dl{display:flex;gap:10px;flex-wrap:wrap}.dl .pri{min-height:56px;font-size:18px;flex:1 1 260px}
 </style>
 <section class="view" id="v-molde" hidden>
-  <div class="rb"><h2 id="rbT">Molde</h2><details><summary>Ver la revisión completa</summary><ul id="rbL"></ul></details></div>
+  <div class="rb"><h2 id="rbT">Molde</h2><p id="balance"></p><button id="otraRevision">Revisar con IA · enviar foto y contornos</button><details><summary>Ver la revisión completa</summary><ul id="rbL"></ul></details></div>
   <div class="card">
     <div class="dl">
       <button class="pri" id="dPdf">Descargar PDF para plotter (60 cm)</button>
@@ -273,6 +274,7 @@ details.more{margin-top:14px}details.more summary{cursor:pointer;font-weight:700
 <script src="reconstruir.js"></script>
 <script src="regalos.js"></script>
 <script src="corona.js"></script>
+<script src="filtros.js"></script>
 <script>
 {
 const $=s=>document.querySelector(s);
@@ -304,7 +306,7 @@ for(const k in DEF)if(set[k]==null)set[k]=DEF[k];
 const saveSet=()=>{LS.set('set',set)};
 
 /* ---------- Navegación ---------- */
-function show(v){if(v==='molde'&&st.pcs.length){setTimeout(()=>{const C=checks();if(st.rev)C.push(st.rev.sig===sig()?st.rev.ai:{ok:'warn',t:'Revisión con IA',d:'Cambiaste piezas; se vuelve a revisar al descargar.'});renderRev(C)},0)}for(const b of document.querySelectorAll('#steps button'))b.setAttribute('aria-current',b.dataset.v===v);for(const s of document.querySelectorAll('section.view'))s.hidden=s.id!=='v-'+v;if(v==='molde')buildMolde();window.scrollTo(0,0)}
+function show(v,listo=false){if(v==='molde'&&st.pcs.length){setTimeout(()=>{const C=checks();if(st.rev)C.push(st.rev.sig===sig()?st.rev.ai:{ok:'warn',t:'Revisión con IA',d:'Cambiaste piezas; se vuelve a revisar al descargar.'});renderRev(C)},0)}for(const b of document.querySelectorAll('#steps button'))b.setAttribute('aria-current',b.dataset.v===v);for(const s of document.querySelectorAll('section.view'))s.hidden=s.id!=='v-'+v;if(v==='molde'&&!listo)buildMolde();window.scrollTo(0,0)}
 $('#steps').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if((b.dataset.v==='piezas'||b.dataset.v==='molde')&&!st.pcs.length){toast('Primero sube una foto');return}show(b.dataset.v)});
 
 /* ---------- Paso 1: foto ---------- */
@@ -314,7 +316,7 @@ $('#fileIn').addEventListener('change',e=>{const f=e.target.files[0];if(!f)retur
     if(campo.dataset.sugerencia===campo.value)campo.value='';
   }
   if($('#autoLocal').checked&&$('#familia').value==='auto'){
-    crear(true);
+    crear(!$('#autoIA').checked);
   }
 };im.src=u});
 $('#mAlto').addEventListener('input',e=>{$('#oAlto').value=e.target.value});
@@ -346,7 +348,7 @@ function cargarCapas(W,H,piezas){
   cargarPiezas(lab,W,H,piezas);
 }
 function limpiarResultado(){
-  st.pcs=[];st.undo=[];st.sel=-1;st.rev=null;st.plantilla=false;STRIP=null;PAGES=[];
+  st.pcs=[];st.undo=[];st.sel=-1;st.rev=null;st.plantilla=false;st.lectura=null;st.conIA=false;STRIP=null;PAGES=[];
 }
 function rechazarFoto(mensaje){
   limpiarResultado();busy('');show('foto');
@@ -366,6 +368,8 @@ async function crear(soloLocal=false){
   if(!st.img)return toast('Primero sube la foto');
   if($('#familia').value==='pareja'&&!medirPareja(st.img))return toast('No pude localizar ambos picos y patas. Prueba con una foto de frente.');
   const paso=t=>{busy(t)};
+  st.lectura=null;st.conIA=soloLocal!==true;st.faltan=[];
+  paso('1 de 7 · Identificando la figura y las piezas…');await tick();
   try{
     let det=+$('#sD').value,hecho=false;
 
@@ -376,8 +380,8 @@ async function crear(soloLocal=false){
     const trio=seleccion==='auto'&&!familia?detectarTacitas(st.img):null;
     const regalos=seleccion==='auto'&&!trio&&!familia?reconocerRegalos(st.img):null;
     const plano=(!trio&&!regalos&&!familia)||seleccion==='formas'?formas.leer(st.img,seleccion==='formas'):null;
-    if(seleccion==='formas'&&!plano)return toast('Faltan zonas de color uniforme. Prueba una foto de frente con un fondo liso que contraste.');
-    if(soloLocal===true&&!trio&&!regalos&&!familia&&!plano)return;
+    
+    
     st.plantilla=false;st.pendientes=[];st.sinRecortador=false;
   $('#oAlto').value=$('#mAlto').value;st.matEdit=false;st.insEdit=false;st.rev=null;$('#oMat').value='';$('#oIns').value='';
 
@@ -391,29 +395,125 @@ async function crear(soloLocal=false){
     else if(regalos)hecho=crearPlantilla('regalos',regalos);
     else if(trio)hecho=crearPlantilla('tacitas',trio);
     else if(familia==='pareja'||familia==='santa')hecho=crearPlantilla(familia);
-    if(soloLocal===true&&!hecho)return;
-    if(!hecho&&provider()&&!(await esDibujo())){try{paso('La IA está haciendo el despiece…');const res=await piezasIA();await despieceSAM(res);hecho=true}catch(e){console.warn('despiece IA',e)}}
-    if(!hecho){if(await segment({det})===false)return;if(provider()){paso('La IA está viendo la figura y nombrando cada pieza…');await nombrar()}}
-    paso('Armando el molde a tamaño real…');await tick();buildMolde();
-    paso('Revisando que no falte ninguna pieza…');let C=await fullReview(true);
-    if(!hecho&&st.rev.ai.faltan.length&&det<10){det=Math.min(10,det+1);paso('Faltaban piezas: buscando con más detalle…');if(await segment({det})===false)return;if(provider())await nombrar();buildMolde();paso('Revisando otra vez…');C=await fullReview(true)}
-    if(hecho&&!st.plantilla){
-      const pendientes=[...new Set([...st.pendientes,...st.rev.ai.faltan])];
-      if(pendientes.length){
-        paso('Trazando las piezas pendientes…');
-        try{
-          await completarPendientes(pendientes);
-          buildMolde();await fullReview(true);
-        }catch(error){console.warn('Revisión de contornos',error)}
+    const online=st.conIA&&provider();
+    if(!hecho&&online&&!(await esDibujo())){
+      try{
+        const res=await piezasIA();await despieceSAM(res);
+        hecho=st.pcs.some(p=>!p.dead&&!p.linea&&!p.fondo);
+      }catch(error){console.warn('Inventario no disponible',error)}
+    }
+    if(!hecho){
+      // Si falló la lectura libre, rescatar un patrón local antes de segmentar.
+      const rescate=seleccion!=='auto'&&localizarGalleta(st.img);
+      if(rescate)hecho=crearPlantilla('galleta',rescate);
+      else if(await segment({det})===false)return;
+    }
+    paso('2 de 7 · Suavizando líneas y revisando contornos…');await tick();
+    if(st.lectura){
+      tonosInteriores(st,lab,nameColor);
+      if(reunirBase(st,chaikin)){stats(false);renumber();st.labOrig=st.lab.slice()}
+    }
+    geometry();
+    paso('3 de 7 · Reconstruyendo las partes cubiertas…');await tick();
+    absorbMap();
+    if(!hecho&&!st.dibujo)ajustarRedondas();
+    paso('4 de 7 · Comparando las piezas y sus nombres…');await tick();
+    if(!hecho&&online){
+      const copia=st.pcs.map(p=>({...p})),mapa=st.lab.slice();
+      const ok=await nombrar();
+      if(!ok||!st.pcs.some(p=>!p.dead&&!p.linea&&!p.fondo)){
+        st.pcs=copia;st.lab=mapa;renumber();refresh();
       }
     }
-    busy('');show('molde');
-  }catch(e){console.error(e);busy('');toast('Algo falló, intenta de nuevo')}}
+    if(!hecho)for(const p of st.pcs)if(!p.dead&&!p.fondo&&!p.linea&&!p.name)p.name='Silueta '+p.num;
+    paso('5 de 7 · Verificando los colores y las cantidades…');await tick();
+    for(const p of st.pcs){
+      if(p.dead||p.fondo||p.linea)continue;
+      if(!p.color&&p.lab)p.color=nameColor(p.lab);
+      if(!Number.isFinite(+p.qty)||+p.qty<1)p.qty=1;
+    }
+    refresh();
+    paso('6 de 7 · Comprobando tamaños, etiquetas y cortes…');await tick();
+    buildMolde();
+    await revisarYCompletar();
+    busy('');show('molde',true);
+  }catch(e){
+    console.error(e);busy('');
+    if(st.pcs.some(p=>!p.dead&&!p.linea&&!p.fondo)&&st.lab){
+      renumber();refresh();show('piezas');toast('Conservé las piezas para que puedas revisar el trazado.');
+    }else rechazarFoto('No se pudo leer la imagen. Intenta con una foto JPG o PNG.');
+  }}
+async function revisarYCompletar(){
+  busy(st.conIA?'7 de 7 · Comparando la foto y los cortes con IA…':'7 de 7 · Revisando el borrador en este dispositivo…');
+  await tick();await fullReview(true);
+  const pendientes=[...new Set([...(st.pendientes||[]),...(st.faltan||[]),...st.rev.ai.faltan])].filter(n=>!st.pcs.some(p=>!p.dead&&!p.fondo&&p.name?.toLowerCase()===n.toLowerCase()));
+  // Solo corregir automáticamente nombres provisionales de la lectura por color.
+  // Las etiquetas editadas y las piezas de las plantillas quedan intactas.
+  let cambios=0;
+  if(st.lectura){
+    for(const dato of st.rev.ai.identificadas||[]){
+      const p=st.pcs.find(q=>!q.dead&&!q.fondo&&!q.linea&&q.num===dato?.n);
+      if(!p||!/^Silueta [0-9]+$/.test(p.name)||typeof dato.nombre!=='string')continue;
+      const nombre=dato.nombre.trim();
+      if(!nombre||nombre.length>50||!/^[-A-Za-zÁÉÍÓÚÜÑáéíóúüñ0-9 .()]+$/.test(nombre))continue;
+      p.name=fixText(nombre);
+      if(!p.manualColor&&pal().some(c=>c.n===dato.color))p.color=dato.color;
+      if(Number.isInteger(dato.cantidad)&&dato.cantidad>=1&&dato.cantidad<=20)p.qty=dato.cantidad;
+      cambios++;
+    }
+  }
+  if(st.conIA&&provider()&&(pendientes.length||cambios)){
+    busy('Comprobando los detalles que faltan…');
+    st.pendientes=pendientes;
+    try{
+      if(pendientes.length)await completarPendientes(pendientes);
+      if(cambios){st.matEdit=false;refresh()}
+      st.faltan=[];
+      buildMolde();busy('Revisando de nuevo el molde corregido…');await fullReview(true);
+    }catch(error){
+      console.warn('Faltan piezas',error);
+      if(cambios){refresh();buildMolde()}
+      renderRev([...checks(),st.rev.ai]);
+    }
+  }
+}
+$('#otraRevision').onclick=async()=>{
+  if(!STRIP||!st.pcs.length)return;
+  st.conIA=true;
+  try{await revisarYCompletar()}finally{busy('')}
+};
+function ajustarRedondas(){
+  // Ajustar solo arcos visibles que rodean suficientemente el centro.
+  const {W,H,lab:pix}=st;
+  for(const p of st.pcs){
+    if(p.dead||p.fondo||p.linea||p.border||p.area<100||p.capas)continue;
+    const arco=[];
+    for(let y=p.y0;y<=p.y1;y++)for(let x=p.x0;x<=p.x1;x++){
+      const i=y*W+x;if(pix[i]!==p.id)continue;
+      if([i-1,i+1,i-W,i+W].some(j=>st.pcs[pix[j]]?.fondo))arco.push([x+.5,y+.5]);
+    }
+    const e=fitConic(arco);if(!e||Math.min(e.a,e.b)<5||Math.max(e.a,e.b)>2.1*Math.min(e.a,e.b))continue;
+    const A=Math.PI*e.a*e.b;
+    if(A<p.area*.97||A>p.area*2.1||arco.filter(q=>ellErr(e,q)<.055).length<arco.length*.91)continue;
+    if(new Set(arco.map(q=>Math.floor(ellAng(e,q)*12/Math.PI))).size<14)continue;
+    const loop=Array.from({length:120},(_,i)=>ellPt(e,i*Math.PI/60));
+    if(loop.some(([x,y])=>x<0||y<0||x>=W||y>=H))continue;
+    let vacio=0;
+    for(const [x,y] of loop)for(const k of [.35,.65,.91]){
+      const j=Math.floor(e.cy+(y-e.cy)*k)*W+Math.floor(e.cx+(x-e.cx)*k);
+      if(st.pcs[pix[j]].fondo)vacio++;
+    }
+    if(vacio>9)continue;
+    p.forma='ovalo';p.elipse={cx:e.cx,cy:e.cy,a:e.a,b:e.b,th:Math.atan2(e.sn,e.ct)};
+    if(!p.name)p.name='Óvalo '+p.num;
+  }
+}
+
 
 /* ---------- Segmentación ---------- */
 async function segment(opt={}){
   if(!st.img)return;st.sam=false;st.plantilla=false;st.pendientes=[];st.sinRecortador=false;busy('Buscando las piezas por su silueta…');await tick();
-  const MAX=1000,im=st.img,sc=Math.min(1,MAX/Math.max(im.naturalWidth,im.naturalHeight));
+  const MAX=opt.max||1000,im=st.img,sc=Math.min(1,MAX/Math.max(im.naturalWidth,im.naturalHeight));
   const W=Math.max(8,Math.round(im.naturalWidth*sc)),H=Math.max(8,Math.round(im.naturalHeight*sc));
   const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(im,0,0,W,H);
   const rgba=x.getImageData(0,0,W,H).data;st.W=W;st.H=H;st.rgba=rgba;
@@ -421,7 +521,7 @@ async function segment(opt={}){
   for(let i=0;i<N;i++){const v=lab(rgba[i*4],rgba[i*4+1],rgba[i*4+2]);L[i*3]=v[0];L[i*3+1]=v[1];L[i*3+2]=v[2]}
   // ¿es un dibujo de línea en blanco y negro? entonces cada zona cerrada por la línea es una pieza
   {let wh=0,dk=0,ch=0,n=0;for(let i=0;i<N;i+=7){const l=L[i*3];n++;if(l>85)wh++;else if(l<40)dk++;ch+=Math.hypot(L[i*3+1],L[i*3+2])}
-   st.dibujo=wh>n*.45&&dk>n*.015&&ch/n<7;if(st.dibujo)return segDibujo(W,H,N,L)}
+   st.dibujo=wh>n*.45&&dk>n*.015&&ch/n<7;if(st.dibujo&&!opt.mapa)return segDibujo(W,H,N,L);st.dibujo=false}
   for(let pass=0;pass<2;pass++){const T=new Float32Array(L);for(let y=1;y<H-1;y++)for(let x0=1;x0<W-1;x0++){const i=y*W+x0;for(let k=0;k<3;k++){let s=0;for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++)s+=T[((y+dy)*W+x0+dx)*3+k];L[i*3+k]=s/9}}}
   await tick();
   // 1. fuerza de orilla (gradiente de color) en cada punto
@@ -446,8 +546,8 @@ async function segment(opt={}){
   const S=new Float64Array(nr*4);for(let i=0;i<N;i++){const r=lab0[i]*4;S[r]+=L[i*3];S[r+1]+=L[i*3+1];S[r+2]+=L[i*3+2];S[r+3]++}
   const adj=Array.from({length:nr},()=>new Map());
   for(let y=0;y<H;y++)for(let x0=0;x0<W;x0++){const i=y*W+x0,a=lab0[i];for(const j of [x0<W-1?i+1:-1,y<H-1?i+W:-1]){if(j<0)continue;const b=lab0[j];if(a===b)continue;const g=(Q[i]+Q[j])/2;for(const [u,v] of [[a,b],[b,a]]){const e=adj[u].get(v);if(e){e[0]+=g;e[1]++}else adj[u].set(v,[g,1])}}}
-  const alto=+$('#mAlto').value||40,s0=alto*10/(H*.8),minA=Math.max(8,Math.PI*(3/s0)**2);
-  const T=[0,24,21,18.5,16.5,15,13.5,12,10.5,9,7.5][det];
+  const alto=+$('#mAlto').value||40,s0=alto*10/(H*.8),minA=Math.max(8,Math.PI*(3/s0)**2,N*(opt.min||0));
+  const T=opt.umbral||[0,24,21,18.5,16.5,15,13.5,12,10.5,9,7.5][det];
   const cost=(a,b,e)=>{const A=a*4,Bb=b*4,nA=S[A+3],nB=S[Bb+3];const dl=(S[A]/nA-S[Bb]/nB)*.55,da=S[A+1]/nA-S[Bb+1]/nB,db=S[A+2]/nA-S[Bb+2]/nB;let c=Math.sqrt(dl*dl+da*da+db*db)+e[0]/e[1]/255*48;if(Math.min(nA,nB)<minA)c*=.25;return c};
   const heap=[];const hpush=x=>{heap.push(x);let i=heap.length-1;while(i){const p=(i-1)>>1;if(heap[p][0]<=x[0])break;heap[i]=heap[p];i=p}heap[i]=x};
   const hpop=()=>{const top=heap[0],last=heap.pop();if(heap.length){let i=0;const n=heap.length;for(;;){let l=2*i+1,r=l+1,m=i;if(l<n&&heap[l][0]<(m===i?last[0]:heap[m][0]))m=l;if(r<n&&heap[r][0]<(m===i?last[0]:heap[m][0]))m=r;if(m===i)break;heap[i]=heap[m];i=m}heap[i]=last}return top};
@@ -514,10 +614,34 @@ async function segment(opt={}){
    // 7. líneas de bordado (pestañas, boca): regiones muy delgadas → se dibujan como guía, no como pieza
    const perim=new Int32Array(P.length);for(let i=0;i<N;i++){const x0=i%W,a=pix[i];if(x0===0||x0===W-1||i<W||i>=N-W||pix[i-1]!==a||pix[i+1]!==a||pix[i-W]!==a||pix[i+W]!==a)perim[a]++}
    for(const p of P)if(!p.fondo&&p.area<N*.03&&p.area/Math.max(1,perim[p.id])<1.25&&p.area>4)p.linea=true}
-  if(fragmentada(st.pcs,N)||!st.pcs.some(p=>!p.fondo&&!p.linea&&!p.dead)){
-    return rechazarFoto('No pude separar las piezas completas del fondo y los detalles. Prueba con una foto de frente, sin letreros, sobre un fondo liso que contraste. Si tienes un dibujo de contornos, también puedes subirlo.');
-  }
-  st.labOrig=st.lab.slice();renumber();geometry();const sg=suggest();refresh();busy('');
+  const mapa={pcs:st.pcs,lab:pix,W,H,rgba,Q};
+  if(opt.mapa)return mapa;
+  if(fragmentada(st.pcs,N)||evaluarLectura(mapa).area<.015){
+    busy('1 de 7 · Separando textura, fondo y piezas en otra escala…');await tick();
+    const alternativas=[];
+    for(const ajuste of [{max:650,min:.00135,umbral:25},{max:440,min:.003,umbral:31}]){
+      const gruesa=await segment({...ajuste,det:1,mapa:true});
+      for(const lectura of [conciliarRegiones(mapa,gruesa),gruesa]){
+        Object.assign(st,lectura);stats(true);
+        const ev=evaluarLectura(lectura);
+        if(ev.n&&ev.area>.002&&!fragmentada(lectura.pcs,lectura.W*lectura.H)){
+          alternativas.push({lectura,valor:ev.indice+(lectura.W===W?3:0)});
+        }
+      }
+    }
+    const mejor=alternativas.sort((a,b)=>b.valor-a.valor)[0];
+    if(!mejor){
+      Object.assign(st,mapa);
+      // Conservar la edición de zonas si la separación es ambigua.
+      const zonas=st.pcs.filter(p=>!p.dead&&!p.fondo&&!p.linea);
+      if(!zonas.length)return rechazarFoto('No encontré contornos diferenciables. Comprueba que la foto muestre la figura completa y con contraste.');
+      const principales=zonas.filter(p=>p.area>N*.004&&!p.border);
+      if(!principales.length)principales.push(zonas.sort((a,b)=>b.area-a.area)[0]);
+      for(const p of zonas)if(!principales.includes(p))p.fondo=true;
+    }else Object.assign(st,mejor.lectura);
+    st.lectura={parcial:!mejor,multiple:true};
+  }else st.lectura={parcial:false,multiple:false};
+  st.labOrig=st.lab.slice();renumber();geometry();const sg=suggest();refresh();if(opt.det==null)busy('');
   return sg;
 }
 function segDibujo(W,H,N,L){
@@ -651,7 +775,8 @@ $('#tFondo').addEventListener('click',()=>{const p=st.pcs[st.sel];if(!p)return;s
 for(const [s,v] of [['#sK','#sKv'],['#sD','#sDv']])$(s).addEventListener('input',()=>{$(v).textContent=$(s).value});
 $('#reSeg').addEventListener('click',()=>{
   if(st.plantilla)return toast('Conservé las capas completas. Para cambiar el reconocimiento, vuelve a Foto y elige el tipo de despiece.');
-  segment();
+  st.lectura=null;st.rev=null;st.faltan=[];
+  segment().catch(e=>{console.error(e);busy('');toast('No pude recalcular las zonas.')});
 });
 
 const qtyTxt=q=>q==1?'1 pza':q+' pzas';
@@ -700,6 +825,11 @@ const b64=b=>new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result);f
 function parseJSON(t){t=String(t||'');try{return JSON.parse(t)}catch(e){}const m=t.match(/```(?:json)?\s*([\s\S]*?)```/);if(m)try{return JSON.parse(m[1])}catch(e){}const a=t.indexOf('{'),b=t.lastIndexOf('}');if(a>=0&&b>a)try{return JSON.parse(t.slice(a,b+1))}catch(e){}throw{code:'invalid_json'}}
 async function aiJSON(prompt,blobs,signal,onProg){
   const p=provider();if(!p)throw{code:'no_ai'};
+  if(typeof AbortSignal.timeout==='function'){
+    const limite=AbortSignal.timeout(75000);
+    if(!signal)signal=limite;
+    else if(AbortSignal.any)signal=AbortSignal.any([signal,limite]);
+  }
   if(p==='claude')return sample.json(prompt,{images:blobs,signal,onText:({text})=>onProg&&onProg(text.length)});
   if(p==='free'){const content=[{type:'text',text:prompt}];for(const b of blobs)content.push({type:'image_url',image_url:{url:await b64(b)}});
     const body={model:ai.fmodel||'openai',messages:[{role:'user',content}],response_format:{type:'json_object'},seed:7};let last={code:'network'};
@@ -720,7 +850,17 @@ async function aiJSON(prompt,blobs,signal,onProg){
   const j=await r.json().catch(()=>({}));if(!r.ok)throw{code:r.status===401?'bad_key':r.status===429?'rate_limited':'openai',message:(j.error&&j.error.message)||r.status};
   let t=j.output_text||'';if(!t&&Array.isArray(j.output))for(const o of j.output)for(const c of (o.content||[]))if(c.text)t+=c.text;if(onProg)onProg(t.length);return parseJSON(t)}
 const aiErr=e=>({cancelled:'Detenido.',not_granted:'No se dio permiso para usar la IA.',invalid_json:'La respuesta salió incompleta, intenta otra vez.',image_rejected:'La foto no se pudo enviar.',bad_key:'La clave de la IA no es válida (revísala en Ajustes).',network:'No se pudo conectar con la IA. Revisa el internet; dentro de Claude sólo funciona Claude, abre la app desde su enlace propio.',openai:'La IA respondió con error: '+((e&&e.message)||''),rate_limited:'Se llegó al límite gratis por ahora; espera un minuto o intenta mañana.',no_ai:'Configura la IA en Ajustes.'}[e&&e.code]||'No se pudo completar, intenta otra vez.');
-async function overlayBlob(){const {W,H}=st,c=document.createElement('canvas'),s=Math.min(1100/Math.max(W,H),2);c.width=W*s;c.height=H*s;const x=c.getContext('2d');x.drawImage(st.img,0,0,c.width,c.height);x.fillStyle='rgba(255,255,255,.35)';x.fillRect(0,0,c.width,c.height);x.scale(s,s);x.strokeStyle='#e0007a';x.lineWidth=1.4/s*1.5;for(const ch of st.chains){x.beginPath();ch.pts.forEach(([a,b],i)=>i?x.lineTo(a,b):x.moveTo(a,b));if(ch.closed)x.closePath();x.stroke()}
+async function overlayBlob(final=false){const {W,H}=st,c=document.createElement('canvas'),s=Math.min(1100/Math.max(W,H),2);c.width=W*s;c.height=H*s;const x=c.getContext('2d');x.drawImage(st.img,0,0,c.width,c.height);x.fillStyle='rgba(255,255,255,.35)';x.fillRect(0,0,c.width,c.height);x.scale(s,s);x.strokeStyle='#e0007a';x.lineWidth=1.4/s*1.5;const trazos=final?[]:st.chains;
+  if(final){
+    absorbMap();
+    for(const p of st.pcs){
+      if(p.dead||p.fondo||p.linea)continue;
+      const s=shapeOf(p);
+      const loops=s.poly||chains(s.bw,s.bh,(a,b)=>s.F[b*s.bw+a]?1:-1,0,0,false,true).filter(c=>c.closed).map(c=>c.pts);
+      for(const q of loops)trazos.push({closed:true,pts:q.map(([a,b])=>[a+s.x0,b+s.y0])});
+    }
+  }
+  for(const ch of trazos){x.beginPath();ch.pts.forEach(([a,b],i)=>i?x.lineTo(a,b):x.moveTo(a,b));if(ch.closed)x.closePath();x.stroke()}
   const fs=Math.max(7,W/75);x.font=`800 ${fs}px sans-serif`;x.textAlign='center';x.textBaseline='middle';for(const p of st.pcs){if(p.dead||p.fondo)continue;x.fillStyle='#fff';x.beginPath();x.arc(p.lx,p.ly,fs*.7,0,7);x.fill();x.fillStyle='#000';x.fillText(p.num,p.lx,p.ly)}return blobOf(c)}
 async function photoBlob(){const c=document.createElement('canvas'),s=Math.min(1,1100/Math.max(st.img.naturalWidth,st.img.naturalHeight));c.width=st.img.naturalWidth*s;c.height=st.img.naturalHeight*s;c.getContext('2d').drawImage(st.img,0,0,c.width,c.height);return blobOf(c)}
 
@@ -798,7 +938,7 @@ ${ej?`Moldes anteriores de Gaby's (imita su manera de nombrar):\n${ej}\n`:''}${f
   $('#aiGo').disabled=true;$('#aiStop').hidden=false;$('#aiOut').textContent='Mirando la figura… (puede tardar un minuto)';aiCtl=new AbortController();
   try{const res=await aiJSON(prompt,[await photoBlob(),await overlayBlob()],aiCtl.signal,n=>{$('#aiOut').textContent='Escribiendo… '+n+' letras'});
     snap();const byNum=new Map(v.map(p=>[p.num,p]));let k=0;
-    for(const r of (res&&res.piezas)||[]){const p=byNum.get(+r.n);if(!p)continue;p.name=fixText(String(r.nombre||'').slice(0,60));p.qty=Math.max(1,Math.min(20,Math.round(+r.cantidad)||1));if(r.color&&pal().some(x=>x.n===String(r.color))&&!p.manualColor)p.color=String(r.color);p.nota=String(r.nota||'').slice(0,60);p.sug=false;p.aiName=p.name;p.aiQty=p.qty;p.aiColor=p.color;k++}
+    for(const r of (res&&res.piezas)||[]){const p=byNum.get(+r.n);if(!p)continue;p.name=fixText(String(r.nombre||'').slice(0,60));p.qty=Math.max(1,Math.min(20,Math.round(+r.cantidad)||1));if(r.color&&pal().some(x=>x.n===String(r.color))&&!p.manualColor){p.color=String(r.color);p.manualColor=true}p.nota=String(r.nota||'').slice(0,60);p.sug=false;p.aiName=p.name;p.aiQty=p.qty;p.aiColor=p.color;k++}
     let u=0;for(const pr of (res&&res.unir)||[]){const a=byNum.get(+pr[0]),b=byNum.get(+pr[1]);if(a&&b&&!a.dead&&!b.dead&&a!==b){const pix=st.lab;for(let i=0;i<pix.length;i++)if(pix[i]===b.id)pix[i]=a.id;b.dead=true;u++}}
     for(const e of (res&&res.encima)||[]){if(!Array.isArray(e)||e.length<2)continue;const base=byNum.get(+e[0]);if(!base)continue;base.encima=e.slice(1).map(n=>byNum.get(+n)).filter(Boolean).map(q=>q.id)}
     let fo=0;for(const n of (res&&res.fondo)||[]){const p=byNum.get(+n);if(p&&!p.dead){p.fondo=true;fo++}}
@@ -885,7 +1025,7 @@ async function completarPendientes(pendientes){
   const prompt=`Traza exclusivamente las piezas de fieltro faltantes: ${pendientes.join(', ')}.
 Ya existen: ${existentes.map(p=>p.name).join(', ')}. Para cada pieza que puedas identificar devuelve nombre, color, cantidad y contorno completo de corte incluyendo la parte oculta, con 12 a 40 puntos ordenados [x,y] en PORCENTAJE de la foto, desde la esquina superior izquierda. Conserva las puntas y entrantes. Usa como nombre la descripción exacta de la lista de faltantes. Omite lo que no puedas ubicar. Devuelve JSON {"piezas":[{"nombre":"...","color":"...","cantidad":1,"contorno":[[20,30],[35,31],[34,46],[19,44]]}]}`;
   const respuesta=await aiJSON(prompt,[await photoBlob()]);
-  if(!Array.isArray(respuesta?.piezas))return;
+  if(!Array.isArray(respuesta?.piezas))throw {code:'invalid_json'};
   const faltan=new Set(pendientes);
   for(const pc of respuesta.piezas){
     if(!faltan.has(pc?.nombre))continue;
@@ -1149,7 +1289,7 @@ function completeLoop(raw,isReal,sg,recto){
 function shapeOf(p){if(p.capas)return piezaDeCapas(p.id,p.capas,fillPolys);const {W,lab:pix}=st;
   // ¿q va delante de p? (lo dice la IA con "encima"; si no, la pieza más rodeada por la otra va delante)
   const P=st.pcs,front=q=>{const Q=P[q];if(!Q||Q.dead)return false;if(Q.fondo)return false;if((p.encima||[]).includes(q)||(ABS&&ABS[p.id]||[]).includes(q))return true;if((Q.encima||[]).includes(p.id)||(ABS&&ABS[q]||[]).includes(p.id))return false;
-    const k=p.id<q?p.id*P.length+q:q*P.length+p.id,c=(st._pair&&st._pair.get(k))||0;if(!c)return false;return c/Math.max(1,st._outer[q])>c/Math.max(1,st._outer[p.id])};
+    const k=p.id<q?p.id*P.length+q:q*P.length+p.id,c=(st._pair&&st._pair.get(k))||0;if(!c)return false;if(st.lectura&&c<.28*st._outer[q])return false;return c/Math.max(1,st._outer[q])>c/Math.max(1,st._outer[p.id])};
   const fc=new Map(),isFront=q=>{if(!fc.has(q))fc.set(q,front(q));return fc.get(q)};
   // la pieza se une con todo lo que lleva encima y la toca; luego se completa su orilla tapada
   const ids=new Set([p.id,...((ABS&&ABS[p.id])||[]),...((p.encima||[]).filter(q=>st.pcs[q]&&!st.pcs[q].dead)),...(p.completar===false||p.completar==='recto'?[]:((st._adj&&st._adj[p.id])||[]).filter(q=>isFront(q)))]);let x0=p.x0,y0=p.y0,x1=p.x1,y1=p.y1;for(const q of ids){const Q=st.pcs[q];x0=Math.min(x0,Q.x0);y0=Math.min(y0,Q.y0);x1=Math.max(x1,Q.x1);y1=Math.max(y1,Q.y1)}
@@ -1311,7 +1451,7 @@ function layoutStrip(){
     if(pl.fig){for(const p of vis)TR.drawn.add(p.id);for(const c of st.chains)body.push({t:'poly',pts:c.pts.map(([x,y])=>[(x-fx)*s+ox,(y-fy)*s+oy]),closed:c.closed,w:lw});
       for(const p of vis){if(p.lr<0)continue;labelItems(p,(p.lx-fx)*s+ox,(p.ly-fy)*s+oy,p.lr*s,k,body)}continue}
     const n0=body.length,T=drawShape(pl.S,s,ox,oy,pl.rot,lw,body);if(body.slice(n0).some(i=>i.corte))TR.drawn.add(pl.p.id);
-    {let a=1e9,b=-1e9,c=1e9,d=-1e9;for(let q=n0;q<body.length;q++)for(const [x,y] of body[q].pts){a=Math.min(a,x);b=Math.max(b,x);c=Math.min(c,y);d=Math.max(d,y)}const ew=(pl.rot?pl.S.bh:pl.S.bw)*s,eh=(pl.rot?pl.S.bw:pl.S.bh)*s;TR.sizeErr=Math.max(TR.sizeErr,Math.abs(b-a-ew),Math.abs(d-c-eh))}const d=pl.d;if(pl.txt){TR.labeled.add(pl.p.id);const cx=ox+pl.S.bw*s/2,y0=oy+pl.S.bh*s+pl.txt.ts*1.1;pl.txt.ln.forEach((l,j)=>body.push({t:'text',x:cx,y:y0+j*pl.txt.ts*1.2,s:pl.txt.ts,txt:l,a:'middle',b:1,c:[120,128,120]}))}else{const rn=d.rn||[0,0,d.x,d.y];if(labelItems(pl.p,...T(d.x,d.y),d.r*s,k,[],0,0)){const [x,y]=T(d.x,d.y);labelItems(pl.p,x,y,d.r*s,k,body)}else{const rH=(pl.rot?rn[1]:rn[0])*s,rV=(pl.rot?rn[0]:rn[1])*s,useH=rH>=rV;const [x,y]=T(useH!==!!pl.rot?rn[2]:d.x,useH!==!!pl.rot?d.y:rn[3]);labelItems(pl.p,x,y,d.r*s,k,body,rH,rV)}}}
+    {let a=1e9,b=-1e9,c=1e9,d=-1e9;for(let q=n0;q<body.length;q++)if(body[q].corte)for(const [x,y] of body[q].pts){a=Math.min(a,x);b=Math.max(b,x);c=Math.min(c,y);d=Math.max(d,y)}const [rw,rh]=extensionReal(pl.S),ew=(pl.rot?rh:rw)*s,eh=(pl.rot?rw:rh)*s;TR.sizeErr=Math.max(TR.sizeErr,Math.abs(b-a-ew),Math.abs(d-c-eh))}const d=pl.d;if(pl.txt){TR.labeled.add(pl.p.id);const cx=ox+pl.S.bw*s/2,y0=oy+pl.S.bh*s+pl.txt.ts*1.1;pl.txt.ln.forEach((l,j)=>body.push({t:'text',x:cx,y:y0+j*pl.txt.ts*1.2,s:pl.txt.ts,txt:l,a:'middle',b:1,c:[120,128,120]}))}else{const rn=d.rn||[0,0,d.x,d.y];if(labelItems(pl.p,...T(d.x,d.y),d.r*s,k,[],0,0)){const [x,y]=T(d.x,d.y);labelItems(pl.p,x,y,d.r*s,k,body)}else{const rH=(pl.rot?rn[1]:rn[0])*s,rV=(pl.rot?rn[0]:rn[1])*s,useH=rH>=rV;const [x,y]=T(useH!==!!pl.rot?rn[2]:d.x,useH!==!!pl.rot?d.y:rn[3]);labelItems(pl.p,x,y,d.r*s,k,body,rH,rV)}}}
   // encabezado al estilo Gaby's: marca grande arriba; número y logo en las esquinas (las piezas se acomodan entre ellos)
   const head=[],TS=Math.min(28,aw/(set.marca.length*.8)),NS=Math.min(36,150/(Math.max(4,nm.length)*.72)),nmW=Math.max(4,nm.length)*NS*.72;
   head.push({t:'text',x:PLOT/2,y:MG+TS*.8,s:TS,txt:set.marca,a:'middle',b:1,c:GC});
@@ -1385,22 +1525,23 @@ const EXPORTS={
 /* ---------- Revisión antes de entregar: varios filtros ---------- */
 function checks(){
   const C=[],add=(ok,t,d,fix)=>C.push({ok,t,d,fix}),v=st.pcs.filter(p=>!p.dead&&!p.fondo&&!p.linea).sort((a,b)=>a.num-b.num),S=STRIP,s=mmPerPx();
+  if(st.lectura)add('warn','Borrador por capas',st.lectura.parcial?'Solo se conservaron las zonas principales. Marca las demás en Piezas.':!st.lectura.multiple?'Revisa las zonas detectadas por color y confirma los nombres.':'Se compararon tres escalas para reducir fragmentos. Revisa las aplicaciones pequeñas y los bordes ocultos.');
   if(st.sinRecortador)add('warn','Revisar siluetas estimadas','El recortador no respondió. Se conservaron los contornos y formas declarados en el inventario.');
   if(st.pendientes?.length)add('err','Falta trazar',st.pendientes.join(', '));
   const abiertas=S.items.filter(i=>i.corte&&(!i.closed||i.pts.length<3));
   add(abiertas.length?'err':'ok','Contornos de corte',abiertas.length?'Hay contornos abiertos o incompletos.':'Los contornos de corte trazados están cerrados.');
   // 1. todas las piezas están en el molde
   const faltaDib=v.filter(p=>!S.drawn.has(p.id)),faltaEt=v.filter(p=>!S.labeled.has(p.id));
-  add(faltaDib.length||faltaEt.length?'err':'ok','Todas las piezas están en el molde',faltaDib.length||faltaEt.length?`Faltan en el dibujo: ${faltaDib.map(p=>p.num).join(', ')||'ninguna'} · sin etiqueta: ${faltaEt.map(p=>p.num).join(', ')||'ninguna'}`:`${v.length} de ${v.length} piezas dibujadas y con su nombre o número.`);
+  add(faltaDib.length||faltaEt.length?'err':'ok','Piezas detectadas incluidas en el molde',faltaDib.length||faltaEt.length?`Faltan en el dibujo: ${faltaDib.map(p=>p.num).join(', ')||'ninguna'} · sin etiqueta: ${faltaEt.map(p=>p.num).join(', ')||'ninguna'}`:`${v.length} de ${v.length} piezas dibujadas y con su nombre o número.`);
   // 2. ninguna pieza encimada
   add(S.overlap?'err':'ok','Ninguna pieza encimada con otra',S.overlap?`${S.overlap} puntos donde se enciman piezas.`:'Cada pieza tiene su espacio y al menos 2.5 mm de separación.');
   // 3. ancho de plotter
   add(S.w===600&&S.maxX<=600&&S.minX>=0?'ok':'err','Ancho exacto de 60 cm',`La tira mide ${(S.w/10).toFixed(1)} cm de ancho; lo dibujado va de ${(S.minX/10).toFixed(1)} a ${(S.maxX/10).toFixed(1)} cm.`);
   if(S.warn.length)add('err','Piezas que no caben en el plotter',`Las piezas ${S.warn.map(p=>p.num).join(', ')} miden más de 58 cm aun giradas. Baja la altura real o pártelas.`);
   // 4. tamaño real
-  const alto=+$('#oAlto').value*10,er=Math.abs(S.FH-alto),tol=Math.max(3,3*s);add(er<.5&&S.sizeErr<=tol?'ok':'err','Tamaño real correcto',`Figura de ${(S.FH/10).toFixed(1)} cm de alto (pedido: ${(alto/10).toFixed(1)} cm). Cada pieza medida contra la foto: diferencia máxima ${S.sizeErr.toFixed(1)} mm (la foto da precisión de ±${tol.toFixed(1)} mm). Al imprimir, mide el cuadro de prueba: debe dar 5 × 5 cm.`);
+  const alto=+$('#oAlto').value*10,er=Math.abs(S.FH-alto),tol=Math.max(3,3*s);add(er<.5&&S.sizeErr<=tol?'ok':'err','Tamaño real correcto',`Figura de ${(S.FH/10).toFixed(1)} cm de alto (pedido: ${(alto/10).toFixed(1)} cm). Cortes comparados con las siluetas reconstruidas: diferencia máxima ${S.sizeErr.toFixed(1)} mm (tolerancia de trazado de ±${tol.toFixed(1)} mm). Al imprimir, mide el cuadro de prueba: debe dar 5 × 5 cm.`);
   // 5. textos
-  const sinNom=v.filter(p=>!p.name||/^pieza \d+$/i.test(p.name.trim())),malCol=v.filter(p=>!pal().some(x=>x.n===p.color)&&!learned.some(x=>x.n===p.color)),ort=v.filter(p=>fixText(p.name)!==p.name||fixText(p.nota)!==(p.nota?fixText(p.nota):p.nota));
+  const sinNom=v.filter(p=>!p.name||/^(pieza|silueta) \d+$/i.test(p.name.trim())),malCol=v.filter(p=>!pal().some(x=>x.n===p.color)&&!learned.some(x=>x.n===p.color)),ort=v.filter(p=>fixText(p.name)!==p.name||fixText(p.nota)!==(p.nota?fixText(p.nota):p.nota));
   add(sinNom.length?'warn':'ok','Todas las piezas tienen nombre',sinNom.length?`Sin nombre: ${sinNom.map(p=>p.num).join(', ')}`:'Nombre, cantidad y color en todas.');
   if(malCol.length)add('err','Colores válidos',`Color desconocido en: ${malCol.map(p=>p.num).join(', ')}`);
   add(ort.length?'warn':'ok','Ortografía y formato',ort.length?`Se puede corregir en: ${ort.map(p=>`${p.num} "${p.name}"`).slice(0,8).join(', ')}`:'Sin errores de ortografía conocidos ni espacios de más.',ort.length?'ort':null);
@@ -1416,20 +1557,23 @@ function checks(){
 let revKind=null;
 const sig=()=>st.pcs.filter(p=>!p.dead&&!p.fondo&&!p.linea).map(p=>p.id+':'+p.name+':'+p.qty+':'+p.color).join('|');
 async function aiReview(){
-  if(st.plantilla)return {ok:'warn',t:st.plantilla==='galleta'?'Corona de galleta · comprueba letras, glaseado y medidas':st.plantilla==='formas'?'Siluetas por color · revisa las capas':st.plantilla==='regalos'?'Regalos · verifica listones, adornos y medidas':st.plantilla==='tacitas'?'Tacitas · reconocimiento local':st.plantilla==='santa'?'Santa con gorro de 27 franjas':'Plantilla de pingüinos ajustada a la foto',d:'Comprueba los detalles, los colores y el número de cortes de cada personaje antes de imprimir.',faltan:[]};
+  if(!st.conIA)return {ok:'warn',t:'Revisión local',d:'Sin enviar la foto. Pulsa Revisar con IA para comparar las piezas con el diseño.',faltan:[]};
   if(!provider())return{ok:'warn',t:'Revisión con IA',d:'No hay IA configurada, así que nadie comparó la foto con el molde. Configúrala en Ajustes.',faltan:[]};
   const v=st.pcs.filter(p=>!p.dead&&!p.fondo&&!p.linea).sort((a,b)=>a.num-b.num);
-  try{const r=await aiJSON(`Eres revisora de calidad de Moldes y Diseños Gaby's. Un molde de fieltro está MAL si le falta aunque sea una pieza de la figura. Imagen 1: foto de la figura terminada. Imagen 2: la misma figura con el contorno de cada pieza del molde en rosa y su número. Etiquetas del molde (${v.length} piezas):\n${v.map(p=>`${p.num}. ${label(p)}`).join('\n')}\nRevisa con cuidado, parte por parte (cabeza, cara, ojos, iris, pupilas, brillos, boca, lengua, mejillas, cuerpo, panza, brazos, patas, accesorios, moños, adornos): ¿hay alguna parte de fieltro en la foto que NO tenga su propio contorno en la imagen 2? ¿Algún nombre, cantidad o color que no corresponda, o con mala ortografía? Responde SOLO JSON {"faltan":["descripción corta de cada parte sin pieza"],"errores":[{"n":3,"problema":"..."}]}. Si todo está bien, listas vacías.`,[await photoBlob(),await overlayBlob()]);
+  try{const r=await aiJSON(`Eres revisora de calidad de Moldes y Diseños Gaby's. Un molde de fieltro está MAL si le falta aunque sea una pieza de la figura. Imagen 1: foto de la figura terminada. Imagen 2: la misma figura con el contorno de cada pieza del molde en rosa y su número. Etiquetas del molde (${v.length} piezas):\n${v.map(p=>`${p.num}. ${label(p)}`).join('\n')}\nRevisa con cuidado, parte por parte (cabeza, cara, ojos, iris, pupilas, brillos, boca, lengua, mejillas, cuerpo, panza, brazos, patas, accesorios, moños, adornos): ¿hay alguna parte de fieltro en la foto que NO tenga su propio contorno en la imagen 2? ¿Algún nombre, cantidad o color que no corresponda, o con mala ortografía? Responde SOLO JSON {"faltan":["descripción corta de cada parte sin pieza"],"errores":[{"n":3,"problema":"..."}]}. Para cada etiqueta provisional Silueta seguida de un número, añade al JSON el campo identificadas, una lista de objetos {"n":3,"nombre":"Cabeza","cantidad":2,"color":"Camello"}. Solo identifica lo que se vea con claridad, usa el número de la etiqueta y no repitas esa pieza en faltan. No cuentes letreros publicitarios, sombras, hilos ni marcas de agua. Verifica que la cabeza y las bases continúen debajo de otras piezas. Distingue cortes de guías. Si todo está bien, listas vacías.`,[await photoBlob(),await overlayBlob(true)]);
+    if(!Array.isArray(r?.faltan)||!Array.isArray(r.errores))throw {code:'invalid_json'};
     const f=(r.faltan||[]).map(String).filter(Boolean),e=(r.errores||[]).filter(x=>x&&x.problema);
-    return{ok:f.length?'err':e.length?'warn':'ok',t:'Revisión con IA',d:f.length||e.length?[f.length?'Le faltan al molde: '+f.join('; ')+'.':'',...e.map(x=>{const p=v.find(q=>q.num===+x.n);return`${p?p.name||'Pieza':'Pieza'}: ${x.problema}`})].filter(Boolean).join(' · '):'Comparó la foto con el molde: no falta ninguna pieza y los textos están bien.',faltan:f}}
+    return{ok:f.length?'err':e.length?'warn':'ok',t:'Revisión con IA',d:f.length||e.length?[f.length?'Le faltan al molde: '+f.join('; ')+'.':'',...e.map(x=>{const p=v.find(q=>q.num===+x.n);return`${p?p.name||'Pieza':'Pieza'}: ${x.problema}`})].filter(Boolean).join(' · '):'La IA no señaló omisiones ni errores de texto al comparar la foto y el trazado.',faltan:f,identificadas:Array.isArray(r.identificadas)?r.identificadas:[]}}
   catch(err){return{ok:'warn',t:'Revisión con IA',d:'No se pudo hacer la revisión con IA ('+aiErr(err)+'). Revisa a ojo que estén todas las piezas.',faltan:[]}}}
 async function fullReview(force){const C=checks();if(force||!st.rev||st.rev.sig!==sig()){st.rev={ai:await aiReview(),sig:sig()}}C.push(st.rev.ai);st.revC=C;renderRev(C);return C}
 function revHTML(C){const ic={ok:'✓',warn:'!',err:'✕'};return C.map(c=>`<li class="${c.ok}"><span class="ic">${ic[c.ok]}</span><div><b>${esc(c.t)}</b><div class="muted">${esc(c.d)}</div>${c.fix?`<button data-fix="${c.fix}">Corregir</button>`:''}</div></li>`).join('')}
-function renderRev(C){const errs=C.filter(c=>c.ok==='err').length,w=C.filter(c=>c.ok==='warn').length,t=errs?`Hay ${errs} problema(s) que revisar`:w?`Molde listo, con ${w} aviso(s)`:'Molde listo y revisado';
+function renderRev(C){const errs=C.filter(c=>c.ok==='err').length,w=C.filter(c=>c.ok==='warn').length,t=st.lectura?(errs?'Borrador con '+errs+' problema(s) para revisar':'Borrador para revisar'):errs?`Hay ${errs} problema(s) que revisar`:w?`Molde listo, con ${w} aviso(s)`:'Molde listo y revisado';
+  const ultima=st.rev?.sig===sig()?st.rev.ai:null;
+  $('#balance').textContent=(st.lectura?'Borrador de zonas principales. ':'')+(ultima?.d||'Revisa los contornos antes de cortar.');
   $('#revL').innerHTML=revHTML(C);$('#revT').textContent=t;$('#revGo').textContent=errs?'Descargar de todos modos':'Descargar';$('#revGo').className=errs?'':'pri';
   $('#rbT').textContent=t;$('#rbT').className=errs?'bad':'good';$('#rbL').innerHTML=revHTML(C)}
 async function runExport(kind){if(!st.pcs.length)return toast('Primero crea un molde');revKind=kind;buildMolde();
-  if(st.rev&&st.rev.sig===sig()){const C=checks();C.push(st.rev.ai);renderRev(C);if(!C.some(c=>c.ok==='err'))return doExport()}
+  if(st.rev&&st.rev.sig===sig()){const C=checks();C.push(st.rev.ai);renderRev(C);if(!st.lectura&&!C.some(c=>c.ok==='err'))return doExport()}
   busy('Revisando el molde…');try{await fullReview()}finally{busy('')}$('#rev').hidden=false}
 async function doExport(){if(!st.pcs.length||!STRIP)return toast('Primero crea un molde');$('#rev').hidden=true;busy('Preparando el archivo…');await tick();try{const ok=await EXPORTS[revKind]();if(ok!==false){rememberModel();toast('Listo. Lo aprendí para el próximo molde.')}}catch(e){console.error(e);toast('Algo falló al crear el archivo')}finally{busy('')}}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-fix]');if(!b)return;if(b.dataset.fix==='ort'){for(const p of st.pcs){if(p.name)p.name=fixText(p.name);if(p.nota)p.nota=fixText(p.nota)}list()}if(b.dataset.fix==='mat'){st.matEdit=false}buildMolde();const C=checks();if(st.rev)C.push(st.rev.ai);renderRev(C)});
