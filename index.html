@@ -82,6 +82,9 @@ section.view[hidden]{display:none}
         <div id="dropTxt"><h2 style="font-size:26px">Sube la foto de la figura</h2><p class="muted">Toca aquí para tomar la foto o elegirla de la galería</p></div>
         <input type="file" id="fileIn" accept="image/*" aria-label="Foto de la figura">
       </div>
+      <details class="more" style="margin-top:12px"><summary>Usar una foto del catálogo</summary>
+        <label for="catC">Código del modelo en la página</label><div class="row"><input id="catC" placeholder="NAV26-0001" style="flex:1;min-width:160px"><button id="catB">Traer foto</button></div>
+      </details>
     </div>
     <div class="card">
       <h2 style="font-size:22px">Datos del modelo</h2>
@@ -196,7 +199,8 @@ details.more{margin-top:14px}details.more summary{cursor:pointer;font-weight:700
     <b>¿Quedó bien este molde?</b> <span class="muted">Si lo guardas, la próxima figura parecida lo usa de ejemplo.</span>
     <div class="row" style="margin-top:8px"><button class="tq" id="gSi">Me gustó, guardar en el banco</button></div>
   </div>
-  <details class="card" id="dibujoD" style="margin-bottom:14px" open hidden>
+  <details class="more" id="diaD" style="margin-top:12px"><summary>Registro de la IA</summary><p class="muted">Lo que contestó la IA en cada paso. Sirve para encontrar por qué una pieza salió mal.</p><div class="row"><button id="diaB">Copiar registro</button></div><pre id="diaP" style="max-height:260px;overflow:auto;white-space:pre-wrap;font-size:11px"></pre></details>
+      <details class="card" id="dibujoD" style="margin-bottom:14px" open hidden>
     <summary style="cursor:pointer;font-weight:700">Dibujo a línea de la figura</summary>
     <canvas id="dibujoC" aria-label="Figura redibujada a línea negra sobre fondo blanco"></canvas>
     <div class="row" style="margin-top:10px"><button id="dibujoB">Descargar dibujo a línea</button></div>
@@ -374,15 +378,19 @@ function show(v,listo=false){if(v==='molde'&&st.pcs.length){setTimeout(()=>{cons
 $('#steps').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if((b.dataset.v==='piezas'||b.dataset.v==='molde')&&!st.pcs.length){toast('Primero sube una foto');return}show(b.dataset.v)});
 
 /* ---------- Paso 1: foto ---------- */
-$('#fileIn').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;const u=URL.createObjectURL(f);const im=new Image();im.onload=()=>{st.img=im;st.file=f;st.silutas=null;st.foto0=null;limpiarResultado();$('#sinMolde').hidden=true;$('#dropTxt').innerHTML='';const t=document.createElement('img');t.src=u;t.alt='Foto de la figura';$('#dropTxt').append(t);$('#goPiezas').disabled=false;
+$('#catB').addEventListener('click',async()=>{const c=$('#catC').value.trim().toUpperCase().replace(/[^A-Z0-9-]/g,'');if(!c)return;for(const d of ['nov26','nov29']){try{const r=await fetch(`/moldesgabys/images/actualizacion-${d}/${c}.webp`);if(r.ok)return ponFoto(await r.blob())}catch(e){}}toast('No encontré el modelo '+c)});
+$('#fileIn').addEventListener('change',e=>{const f=e.target.files[0];if(f)ponFoto(f)});
+function ponFoto(f){const u=URL.createObjectURL(f);const im=new Image();im.onload=()=>{st.img=im;st.file=f;st.silutas=null;st.foto0=null;limpiarResultado();$('#sinMolde').hidden=true;$('#dropTxt').innerHTML='';const t=document.createElement('img');t.src=u;t.alt='Foto de la figura';$('#dropTxt').append(t);$('#goPiezas').disabled=false;
   for(const id of ['#mNum','#mNom']){
     const campo=$(id);
     if(campo.dataset.sugerencia===campo.value)campo.value='';
   }
-};im.src=u});
+};im.src=u}
 $('#mAlto').addEventListener('input',e=>{$('#oAlto').value=e.target.value});
 $('#goPiezas').addEventListener('click',()=>crear());
 $('#cBtn').addEventListener('click',async()=>{const k=$('#cKey').value.trim();if(!k)return;const antes={...ai};ai.gkey=k;ai.prov='auto';$('#cStat').textContent='Probando…';try{await aiJSON('Responde SOLO este JSON: {"ok":true}',[]);saveAi();aiUI();$('#gKey').value=k;$('#aProv').value='auto';$('#conectar').hidden=true;$('#cKey').value='';toast('IA conectada');if(st.img)crear()}catch(e){Object.assign(ai,antes);$('#cStat').textContent=aiErr(e)}});
+$('#diaD').addEventListener('toggle',()=>{$('#diaP').textContent=$('#diaD').open?JSON.stringify({piezas:(st.motor?.log||[]),ia:st.diario||[]}):''});
+$('#diaB').addEventListener('click',()=>navigator.clipboard.writeText(JSON.stringify({piezas:(st.motor?.log||[]),ia:st.diario||[]})).then(()=>toast('Registro copiado'),()=>toast('No se pudo copiar')));
 $('#cNo').addEventListener('click',()=>st.img?correrMotor(false):toast('Primero sube la foto'));
 async function esDibujo(){const im=st.img,sc=Math.min(1,300/Math.max(im.naturalWidth,im.naturalHeight)),W=Math.max(8,Math.round(im.naturalWidth*sc)),H=Math.max(8,Math.round(im.naturalHeight*sc)),c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');x.drawImage(im,0,0,W,H);const d=x.getImageData(0,0,W,H).data;let wh=0,dk=0,ch=0,n=W*H;
   for(let i=0;i<n;i++){const v=lab(d[i*4],d[i*4+1],d[i*4+2]);if(v[0]>85)wh++;else if(v[0]<40)dk++;ch+=Math.hypot(v[1],v[2])}return wh>n*.45&&dk>n*.015&&ch/n<7}
@@ -516,7 +524,7 @@ function colorMedido(m,W,H,rgba){const c=[[],[],[]],paso=Math.max(1,Math.floor(m
 async function conMotor(conIA){
   busy('Cargando el recortador de siluetas (la primera vez tarda)…');await tick();const ses=await samLoad();
   const fx=fixes.slice(-20).map(f=>`"${f.de}" -> "${f.a}"`).join('; ');
-  const M=new Motor({img:st.img,ses,aviso:busy,pedir:(t,b)=>aiJSON(t,b),colores:[...new Set(pal().map(p=>p.n))],ejemplos:examples(),correcciones:fx,nombre:$('#mNom').dataset.sugerencia===$('#mNom').value?'':$('#mNom').value.trim(),colorDe:hexOf,silutas:st.silutas,banco:conIA?Banco:null});
+  const M=new Motor({img:st.img,ses,aviso:busy,pedir:async(t,b)=>{const r=await aiJSON(t,b);(st.diario=st.diario||[]).push({paso:st.diario.length+1,que:(t.match(/Cada imagen es UN ojo|nuestro REDIBUJO|revisora final|Cada imagen es un acercamiento|Ya tenemos esta lista|lista de TODAS|etiquetas/)||['otro'])[0],r});return r},colores:[...new Set(pal().map(p=>p.n))],ejemplos:examples(),correcciones:fx,nombre:$('#mNom').dataset.sugerencia===$('#mNom').value?'':$('#mNom').value.trim(),colorDe:hexOf,silutas:st.silutas,banco:conIA?Banco:null});
   window.__motor=M;let r;
   try{
     if(conIA)r=await M.correr();
@@ -546,7 +554,7 @@ async function crear(){
 async function correrMotor(conIA){
   const bloqueo=await navigator.wakeLock?.request?.('screen').catch(()=>null);
   try{
-    st.lectura=null;st.conIA=conIA;st.faltan=[];st.pendientes=[];st.sinRecortador=false;st.matEdit=false;st.insEdit=false;st.rev=null;$('#oMat').value='';$('#oIns').value='';$('#oAlto').value=$('#mAlto').value;
+    st.diario=[];st.lectura=null;st.conIA=conIA;st.faltan=[];st.pendientes=[];st.sinRecortador=false;st.matEdit=false;st.insEdit=false;st.rev=null;$('#oMat').value='';$('#oIns').value='';$('#oAlto').value=$('#mAlto').value;
     for(const [id,v] of [['#mNum','S-N'],['#mNom',(st.file?.name||'Figura').replace(/\.[^.]+$/,'')]]){const c=$(id);if(!c.value.trim()||c.dataset.sugerencia===c.value)c.value=c.dataset.sugerencia=v}
     await conMotor(conIA);busy('Acomodando el molde a tamaño real…');await tick();refresh();buildMolde();
     const D=st.motor.dudas;st.rev={sig:sig(),ai:!conIA?{ok:'err',t:'Borrador sin IA',d:'Son las siluetas que se ven, sin nombre y sin completar lo tapado. Conecta la IA y vuelve a crear el molde.',faltan:[]}:D.length?{ok:'warn',t:'Revisión con IA, pieza por pieza',d:'Échale un ojo a: '+D.join(' · '),faltan:[]}:{ok:'ok',t:'Revisión con IA, pieza por pieza',d:'La IA comparó cada corte con la foto y no encontró errores ni faltantes.',faltan:[]}};
@@ -960,7 +968,7 @@ function editor(){
 /* ---------- IA: ChatGPT (clave de API) o Claude ---------- */
 let sample=null,aiCtl=null;
 const ai=Object.assign({prov:'auto',key:'',model:'gpt-5.6-terra',gkey:'',gmodel:'gemini-flash-latest'},LS.get('ia',{}));
-try{const h=new URLSearchParams(location.hash.slice(1));if(h.get('gk')){ai.gkey=h.get('gk').trim();ai.prov='auto';LS.set('ia',ai);history.replaceState(null,'',location.pathname+location.search);setTimeout(()=>toast('IA gratis configurada'),800)}}catch(e){}
+try{const h=new URLSearchParams(location.hash.slice(1));if(h.get('gk')){ai.gkey=h.get('gk').trim();ai.prov='auto';LS.set('ia',ai);history.replaceState(null,'',location.pathname+location.search);setTimeout(()=>toast('IA gratis configurada'),800)}if(h.has('conectar'))$('#conectar').hidden=false}catch(e){}
 const saveAi=()=>LS.set('ia',ai);
 function provider(){if(ai.prov==='gemini'&&ai.gkey)return'gemini';if(ai.prov==='openai'&&ai.key)return'openai';return sample?'claude':ai.gkey?'gemini':ai.key?'openai':null}
 const PROVN={gemini:'Gemini',openai:'ChatGPT',claude:'Claude'};
