@@ -31,3 +31,9 @@ La clave se guarda sólo en el dispositivo. Nunca subir claves a este repositori
 ## Pruebas
 
 `node prueba-motor.cjs` revisa la geometría del motor sin fotos ni IA.
+
+## Cómo se mide (`medicion/`)
+
+`fig.py` dibuja figuras de fieltro inventadas de las que se conoce cada pieza exacta, también lo tapado. `mide.py figura nivel semilla` pasa la foto por la app real con una IA simulada que se equivoca (`normal`, `mala`, `pesima`) y califica: 1.0 = todas las piezas idénticas. Antes de publicar un cambio del motor hay que correr las cuatro figuras y una foto real; ninguna debe bajar.
+
+El motor usa dos detectores: el recortador (SAM) y `regionesDeColor`, que encuentra lo chico. La lectura de la IA sólo se cambia cuando otra silueta le gana con margen claro en lugar, tamaño y color. Donde la orilla se ve manda la foto; la IA sólo completa lo tapado.
