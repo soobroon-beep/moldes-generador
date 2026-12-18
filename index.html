@@ -1587,13 +1587,13 @@ function drawShape(S,s,ox,oy,rot,lw,it){const {W}=st,E=st.E,Hm=S.bh*s,T=(x,y)=>{
         for(const g of segs){if(g.length<6)continue;it.push({t:'poly',pts:g.map(qq=>T(qq[0],qq[1])),closed:whole,w:lw*.6})}}}}
   if(st.plantilla&&S.pid!=null){
     for(const linea of st.pcs[S.pid].lineas||[]){
-      it.push({t:'poly',pts:linea.map(([x,y])=>T(x-S.x0,y-S.y0)),closed:false,w:lw*.65,dash:true});
+      it.push({t:'poly',pts:linea.map(([x,y])=>T(x-S.x0,y-S.y0)),closed:false,w:lw*.55,guia:true});
     }
     for(const loop of st.pcs[S.pid].guias||[]){
       const local=loop.map(([x,y])=>[x-S.x0,y-S.y0]);
       if(local.every(([x,y])=>x>=0&&x<S.bw&&y>=0&&y<S.bh&&S.F[Math.floor(y)*S.bw+Math.floor(x)])){
-        it.push({t:'poly',pts:local.map(([x,y])=>T(x,y)),closed:true,w:lw*.6,dash:true});
-      }
+        it.push({t:'poly',pts:local.map(([x,y])=>T(x,y)),closed:true,w:lw*.55,guia:true});
+      }else it.push({t:'poly',pts:local.filter(([x,y])=>x>=0&&x<S.bw&&y>=0&&y<S.bh&&S.F[Math.floor(y)*S.bw+Math.floor(x)]).map(([x,y])=>T(x,y)),closed:false,w:lw*.55,guia:true});
     }
   }
   for(const c of outer)it.push({t:'poly',corte:true,pid:S.pid,pts:c.pts.map(q=>T(q[0],q[1])),closed:c.closed,w:lw});return T}
@@ -1722,7 +1722,7 @@ $('#oMatAuto').addEventListener('click',()=>{st.matEdit=false;buildMolde()});
 /* ---------- Render SVG ---------- */
 let clipN=0;const F="Cutive,'American Typewriter','Courier New',serif";
 function svgItems(items){return items.map(i=>{
-  if(i.t==='poly')return`<path d="M${i.pts.map(p=>p[0].toFixed(2)+' '+p[1].toFixed(2)).join('L')}${i.closed?'Z':''}" fill="none" stroke="#555" stroke-width="${i.w}" stroke-linejoin="round" stroke-linecap="round"${i.dash?' stroke-dasharray="2 1.5" opacity=".5"':''}/>`;
+  if(i.t==='poly')return`<path d="M${i.pts.map(p=>p[0].toFixed(2)+' '+p[1].toFixed(2)).join('L')}${i.closed?'Z':''}" fill="none" stroke="${i.guia?'#a6a6a6':'#555'}" stroke-width="${i.w}" stroke-linejoin="round" stroke-linecap="round"${i.dash?' stroke-dasharray="2 1.5" opacity=".5"':''}/>`;
   if(i.t==='circ')return`<circle cx="${i.x.toFixed(2)}" cy="${i.y.toFixed(2)}" r="${i.r.toFixed(2)}" fill="#fff" stroke="#111" stroke-width=".2"/>`;
   if(i.t==='text')return`<text x="${i.x.toFixed(2)}" y="${i.y.toFixed(2)}" font-size="${i.s.toFixed(2)}" text-anchor="${i.a}" font-family="${F}"${i.b?` stroke="${i.c?'rgb('+i.c.join(',')+')':'#111'}" stroke-width="${(i.s*.035).toFixed(2)}"`:''} fill="${i.c?'rgb('+i.c.join(',')+')':'#111'}"${i.o?` opacity="${i.o}"`:''}${i.rot?` transform="rotate(${i.rot} ${i.x.toFixed(2)} ${i.y.toFixed(2)})"`:''}>${esc(i.txt)}</text>`;
   if(i.t==='img')return`<image href="${esc(i.src)}" x="${i.x}" y="${i.y}" width="${i.w}" height="${i.h}" opacity="${i.o}" preserveAspectRatio="xMidYMid meet"/>`;
@@ -1733,7 +1733,7 @@ function toSVG(pg){return`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 $
 /* ---------- Render PDF (vectorial) ---------- */
 function loadPdfLib(){return window.jspdf?Promise.resolve():new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';s.onload=ok;s.onerror=no;document.head.append(s)})}
 function pdfItems(d,items){for(const i of items){
-  if(i.t==='poly'){d.setLineWidth(i.w);d.setDrawColor(85);d.setLineDashPattern(i.dash?[2,1.5]:[],0);d.moveTo(i.pts[0][0],i.pts[0][1]);for(let k=1;k<i.pts.length;k++)d.lineTo(i.pts[k][0],i.pts[k][1]);if(i.closed)d.close();d.stroke()}
+  if(i.t==='poly'){d.setLineWidth(i.w);d.setDrawColor(i.guia?166:85);d.setLineDashPattern(i.dash?[2,1.5]:[],0);d.moveTo(i.pts[0][0],i.pts[0][1]);for(let k=1;k<i.pts.length;k++)d.lineTo(i.pts[k][0],i.pts[k][1]);if(i.closed)d.close();d.stroke()}
   else if(i.t==='circ'){d.setLineDashPattern([],0);d.setLineWidth(.2);d.setFillColor(255);d.circle(i.x,i.y,i.r,'FD')}
   else if(i.t==='text'){if(CUTIVE)d.setFont('Cutive','normal');else d.setFont('courier',i.b?'bold':'normal');d.setFontSize(i.s/0.3528);if(i.c){d.setTextColor(i.c[0],i.c[1],i.c[2]);d.setDrawColor(i.c[0],i.c[1],i.c[2])}else{d.setTextColor(17);d.setDrawColor(17)}d.setLineDashPattern([],0);d.setLineWidth(i.s*.035);if(i.o)d.setGState(new d.GState({opacity:i.o}));d.text(String(i.txt).replace(/[→↓]/g,m=>m==='→'?'>':'v'),i.x,i.y,{align:i.a==='middle'?'center':i.a==='end'?'right':'left',angle:i.rot?-i.rot:0,renderingMode:CUTIVE&&i.b?'fillThenStroke':'fill'});if(i.o)d.setGState(new d.GState({opacity:1}))}
   else if(i.t==='img'){try{d.setGState(new d.GState({opacity:i.o}));d.addImage(i.src,i.x,i.y,i.w,i.h);d.setGState(new d.GState({opacity:1}))}catch(e){}}

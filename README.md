@@ -37,3 +37,10 @@ La clave se guarda sólo en el dispositivo. Nunca subir claves a este repositori
 `fig.py` dibuja figuras de fieltro inventadas de las que se conoce cada pieza exacta, también lo tapado. `mide.py figura nivel semilla` pasa la foto por la app real con una IA simulada que se equivoca (`normal`, `mala`, `pesima`) y califica: 1.0 = todas las piezas idénticas. Antes de publicar un cambio del motor hay que correr las cuatro figuras y una foto real; ninguna debe bajar.
 
 El motor usa dos detectores: el recortador (SAM) y `regionesDeColor`, que encuentra lo chico. La lectura de la IA sólo se cambia cuando otra silueta le gana con margen claro en lugar, tamaño y color. Donde la orilla se ve manda la foto; la IA sólo completa lo tapado.
+
+## Estilo del taller (del video de Gaby)
+
+1. Se hace el dibujo a línea de la figura completa.
+2. Ese dibujo queda calcado, en gris claro, dentro de la pieza base a tamaño real; sólo las líneas que se ven.
+3. Cada pieza sale suelta con lo que lleva encima calcado adentro (la cara con ojos, nariz y boca; el pelo con la cara).
+4. Las piezas se acomodan apretadas alrededor de las grandes, las chicas en los huecos; al final van nombres y colores.

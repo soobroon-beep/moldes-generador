@@ -451,16 +451,21 @@ Responde SOLO JSON con las que están MAL: {"malas":[{"n":3,"problema":"completa
       p.total=n;p.cada=l.length-otras.length>1?l.length-otras.length:0;sale.push(p);for(const q of otras){q.total=q.cant;sale.push(q)}}
     return this.P.filter(p=>sale.includes(p))}
   // marcas internas: dónde va cada pieza que queda encima, y los bordados
-  guias(p,todas){const m=p.lleno,d=todas.filter(q=>q!==p&&q.curvas&&this.P.indexOf(q)>this.P.indexOf(p)&&Masc.cruce(m,q.lleno)>q.lleno.n*.9&&q.lleno.n<m.n*.8),dir=d.filter(q=>!d.some(z=>z!==q&&this.P.indexOf(z)<this.P.indexOf(q)&&z.lleno.n>q.lleno.n&&Masc.cruce(z.lleno,q.lleno)>q.lleno.n*.9));
-    const out=dir.map(q=>q.toca>.15&&q.vis&&q.forma==='libre'&&q.lleno.n<m.n*.35?Masc.curvas(Masc.rellena(q.vis),2)[0]:q.curvas[0]).filter(Boolean);for(const b of this.bord)if(b.sobre===p)for(const n of b.rec){const z=Masc.comunes(this.S[n-1],m);if(z&&z.n>this.S[n-1].n*.6)out.push(...Masc.curvas(z,1).slice(0,3))}return out}
+  // como en el taller: dentro de cada pieza va calcado todo lo que lleva encima (la base lleva la figura completa, la cara sus ojos, nariz y boca)
+  guias(p,todas){const m=p.lleno,g=[],l=[];if(!m)return{g,l};const den=Masc.adelgaza(m,1.5)||m,yo=this.P.indexOf(p),mx=Math.max(m.w,m.h);
+    const encima=todas.filter(q=>q!==p&&q.curvas&&q.lleno&&this.P.indexOf(q)>yo&&Masc.cruce(m,q.lleno)>Math.min(q.lleno.n*.2,mx*mx*.01));
+    const pon=(L,tapa=[])=>{if(!L||L.length<4)return;const dentro=L.map(([x,y])=>{const X=Math.floor(x),Y=Math.floor(y);return Masc.ve(den,X,Y)&&!tapa.some(t=>Masc.ve(t,X,Y))});if(dentro.every(Boolean)){g.push(L);return}let cur=[];const sale=[];L.forEach((q,i)=>{if(dentro[i])cur.push(q);else{if(cur.length)sale.push(cur);cur=[]}});if(cur.length){if(dentro[0]&&sale.length&&dentro[L.length-1])sale[0]=cur.concat(sale[0]);else sale.push(cur)}for(const z of sale){let n=0;for(let i=1;i<z.length;i++)n+=Math.hypot(z[i][0]-z[i-1][0],z[i][1]-z[i-1][1]);if(n>Math.max(4,mx*.015))l.push(z)}};
+    for(const q of encima){const i=this.P.indexOf(q),tapa=todas.filter(z=>this.P.indexOf(z)>i&&z.lleno&&Masc.cruce(z.lleno,q.lleno)>0).map(z=>Masc.adelgaza(z.lleno,1.2)||z.lleno);for(const L of q.curvas)pon(L,tapa)}
+    for(const b of this.bord)if(b.sobre===p||encima.includes(b.sobre))for(const n of b.rec){const s=this.S[n-1];if(!s)continue;const z=Masc.comunes(s,m);if(z&&z.n>s.n*.6)for(const L of Masc.curvas(z,1).slice(0,3))pon(L)}
+    return{g,l}}
 
   async correr(){const {W,H}=this;await this.recortar();await this.buscarReferencias();await this.inventario();for(let v=1;v<=3;v++){let n=0;try{n=await this.faltantes(v)}catch(e){if(e&&['cancelled','bad_key','no_ai','not_granted'].includes(e.code))throw e;this.anota('filtro 3 sin respuesta: '+(e&&e.code||e))}if(!n&&!(this.pregunta||[]).length)break}
     await this.ojos();await this.completar();for(let v=0;v<2;v++)if(!await this.comparaDibujo())break;await this.revisar();return this.salida()}
   salida(){const todas=this.P.filter(p=>p.curvas),finales=this.iguales(),capa=[];
     for(const p of finales){const b=[...new Set(this.bord.filter(b=>b.sobre===p).map(b=>b.nombre.toLowerCase()))];
-      capa.push({nombre:p.nombre,figura:p.figura,color:p.color,cant:p.total,nota:p.nota||(b.length?'bordar '+b.join(', '):''),capas:p.curvas,guias:this.guias(p,todas),duda:p.duda||''})}
+      capa.push({nombre:p.nombre,figura:p.figura,color:p.color,cant:p.total,nota:p.nota||(b.length?'bordar '+b.join(', '):''),capas:p.curvas,...(z=>({guias:z.g,lineas:z.l}))(this.guias(p,todas)),duda:p.duda||''})}
     // si algo sigue por fuera de la foto, se agranda el lienzo para que quepa
-    let a=0,b=0,c=this.W,d=this.H;for(const p of capa)for(const L of p.capas)for(const [x,y] of L){a=Math.min(a,x);b=Math.min(b,y);c=Math.max(c,x);d=Math.max(d,y)}a=Math.floor(a);b=Math.floor(b);const mv=L=>L.map(([x,y])=>[x-a,y-b]);if(a||b)for(const p of capa){p.capas=p.capas.map(mv);p.guias=p.guias.map(mv)}
+    let a=0,b=0,c=this.W,d=this.H;for(const p of capa)for(const L of p.capas)for(const [x,y] of L){a=Math.min(a,x);b=Math.min(b,y);c=Math.max(c,x);d=Math.max(d,y)}a=Math.floor(a);b=Math.floor(b);const mv=L=>L.map(([x,y])=>[x-a,y-b]);if(a||b)for(const p of capa){p.capas=p.capas.map(mv);p.guias=p.guias.map(mv);p.lineas=p.lineas.map(mv)}
     let t=1e9,u=-1e9;for(const p of todas)for(const L of p.curvas)for(const [,y] of L){t=Math.min(t,y);u=Math.max(u,y)}
     return{W:Math.ceil(c)-a,H:Math.ceil(d)-b,dx:-a,dy:-b,foto:[this.W,this.H],alto:u-t,piezas:capa,dudas:this.dudas,log:this.log}}
 
