@@ -38,6 +38,15 @@ class Dibujo{
       for(let i=0;i<N;i++)if(lab[i]===-3)lab[i]=-1}
     // fondo: lo que toca la orilla de la imagen; migajas: espacios tan chicos que son la línea misma
     const fondo=new Set(),mig=Math.max(8,this.grosor*this.grosor*.6);tam.forEach((q,i)=>{if(q.borde)fondo.add(i)});
+    // la línea de afuera a veces trae un cortecito y el fondo se mete a la figura (la orilla de la esfera se iría con el fondo).
+    // El fondo de verdad es lo que se alcanza desde la orilla de la imagen sin pasar por un hueco chico de la línea.
+    {const rr=Math.max(5,Math.round(this.grosor*(this.cierre||1.6))),Dd=Masc.dist(L,W,H),lejos=new Uint8Array(N);let p=0;
+      for(let i=0;i<N;i++){const x=i%W,y=(i/W)|0;if((!x||!y||x===W-1||y===H-1)&&Dd[i]>rr){lejos[i]=1;pila[p++]=i}}
+      while(p){const i=pila[--p],x=i%W;for(const j of [x?i-1:-1,x<W-1?i+1:-1,i-W,i+W]){if(j<0||j>=N||lejos[j]||Dd[j]<=rr)continue;lejos[j]=1;pila[p++]=j}}
+      const Do=Masc.dist(lejos,W,H),ad=new Uint8Array(N);let k=0;for(let i=0;i<N;i++)if(lab[i]>=0&&fondo.has(lab[i])&&Do[i]>rr+1.5){ad[i]=1;k++}
+      if(k>N*.0005&&k<N*.5){const vis=new Uint8Array(N);for(let s=0;s<N;s++){if(!ad[s]||vis[s])continue;let q=0;const px=[];pila[q++]=s;vis[s]=1;while(q){const i=pila[--q],x=i%W;px.push(i);for(const j of [x?i-1:-1,x<W-1?i+1:-1,i-W,i+W]){if(j<0||j>=N||!ad[j]||vis[j])continue;vis[j]=1;pila[q++]=j}}
+          if(px.length>N*.0008){for(const i of px)lab[i]=id;tam.push({n:px.length,borde:false,fuga:true});id++}}
+        this.fugas=tam.filter(q=>q.fuga).length;if(this.fugas)this.anota(`la línea de afuera tenía ${this.fugas} hueco(s): lo de adentro ya no es fondo`)}}
     for(let i=0;i<N;i++){const l=lab[i];if(l>=0&&!fondo.has(l)&&tam[l].n<mig)lab[i]=-1}
     // la línea se reparte entre los pedazos que separa, para que se toquen sin hueco
     let fr=[];for(let i=0;i<N;i++)if(lab[i]>=0)fr.push(i);for(let k=0;k<Math.ceil(this.grosor)+3&&fr.length;k++){const sig=[];for(const i of fr){const l=lab[i],x=i%W;for(const j of [x?i-1:-1,x<W-1?i+1:-1,i-W,i+W]){if(j<0||j>=N||lab[j]!==-1)continue;lab[j]=l;sig.push(j)}}fr=sig}
@@ -133,26 +142,57 @@ Responde SOLO JSON: {"cambios":[{"n":12,"a":3},{"n":30,"a":0,"nombre":"Cachete",
         if(Masc.cruce(Masc.rellena(b.vis),a.vis)>a.vis.n*.95&&Masc.cruce(b.vis,a.vis)<a.vis.n*.1){P.splice(i,1);P.splice(P.indexOf(b)+1,0,a);cambio=true;break}}if(!cambio)break}
   }
   arma(){const P=this.P;
-    const L=this.grosor;for(let i=0;i<P.length;i++){const p=P[i],V=p.vis,R=Masc.rellena(V),enc=P.slice(i+1).filter(q=>Masc.cruce(Masc.engorda(R,L+2),q.vis)>0);
+    const L=this.grosor;for(let i=0;i<P.length;i++){const p=P[i],V=p.vis;let R=Masc.rellena(V);const enc=P.slice(i+1).filter(q=>Masc.cruce(Masc.engorda(R,L+2),q.vis)>0);
       // lo que la tapa: piezas de adelante pegadas a su orilla
-      const T=enc.length?Masc.une(...enc.map(q=>q.vis)):null;p.A=T;let M=R;
+      const T=enc.length?Masc.une(...enc.map(q=>q.vis)):null;p.A=T;
+      // una pieza que se ve en dos partes (la cinta que pasa por detrás del moño) se une por debajo de lo que la tapa
+      let unida=false;if(T&&!this.orillaDe(p)&&!/pesta|fleco|bigote/i.test(p.nombre)){const del=P.slice(i+1).filter(q=>q.vis.x<R.x+R.w&&q.vis.x+q.vis.w>R.x&&q.vis.y<R.y+R.h&&q.vis.y+q.vis.h>R.y),u0=this.puentes(R,Masc.une(...del.map(q=>q.vis)),L),u=u0&&!this.ovaloTapado(R,T,L)?u0:null;if(u){R=u;unida=true;this.anota(p.nombre+': sus partes se unieron por debajo')}}
+      // ojos: el ojo completo es lo blanco más lo que lleva encima adentro (iris, pupila, brillo), y sale como óvalo limpio
+      if(this.esOjo(p)){const E=this.ojo(p,R,P.slice(i+1),L);if(E){p.lleno=E;p.ovalo=true;this.anota(p.nombre+': ojo completo en óvalo');continue}}
+      if(/iris|pupila/i.test(p.nombre)){const E=this.iris(p,R,P.slice(0,i),L,P.slice(i+1));if(E){p.lleno=E;p.ovalo=true;this.anota(p.nombre+': redondo, recortado con el ojo');continue}}
+      let M=R;
       if(T){const E=Masc.engorda(R,L+2);let toca=0,tot=0;const d=Masc.engorda(T,L+2);for(const [x,y] of this.orilla(R)){tot++;if(Masc.ve(d,Math.floor(x),Math.floor(y)))toca++}p.toca=tot?toca/tot:0;
         if(p.toca>.06){const libre=this.orilla(R).filter(([x,y])=>!Masc.ve(d,Math.floor(x),Math.floor(y))),dis=(P,pts)=>{const Q=_G.remuestra(P,2);let e=0;for(const [x,y] of pts){let b=1e9;for(const q of Q){const z=(q[0]-x)**2+(q[1]-y)**2;if(z<b)b=z}e+=Math.sqrt(b)}return pts.length?e/pts.length:1e9},tol=Math.max(2.5,Math.sqrt(R.n)*.035),op=[];
           // 1. si lo que se ve es redondo, se sigue el óvalo (cara, panza, cabeza)
+          if(this.redondo(p)&&libre.length>12){const e=_G.conica(libre,true);if(e){const C=Masc.deCurvas([e]);if(Masc.cruce(C,R)>R.n*.85&&C.n<R.n*2.2&&dis(e,libre)<tol*1.5)op.push({C,q:'círculo'})}}
           if(this.orillaDe(p)&&p.ped.length>2){}else if(libre.length>20){const e=_G.conica(libre,false);if(e){const C=Masc.deCurvas([e]);if(C.n<R.n*3&&Masc.cruce(C,R)>R.n*.9&&dis(e,libre)<tol){op.push({C,q:'óvalo'})}}}
+          if(!op.length&&!this.orillaDe(p)){const C=this.ovaloTapado(R,T,L);if(C)op.push({C,q:'óvalo'})}
           // 2. el contorno que dibujó la IA, enganchado a la orilla que se ve
           if(p.cont&&!(this.orillaDe(p)&&p.ped.length>2)){const sh={W:this.W,H:this.H,remuestra:_G.remuestra,fueraFoto:()=>0};let P=p.cont;try{P=_G.ancla.call(sh,P,R,T)}catch(e){}const C=Masc.deCurvas([P]);if(Masc.cruce(C,R)>R.n*.75&&C.n<R.n*6)op.push({C,q:'IA'});else this.anota(p.nombre+': el contorno de la IA no cuadra')}
-          op.push({C:Masc.deCurvas([_G.hull(R)]),q:'envolvente'});
-          const permitido=Masc.une(R,Masc.engorda(T,L*.6+1));const o=op[0],z=Masc.comunes(o.C,permitido);if(z)M=Masc.une(R,z);
+          if(!unida)op.push({C:Masc.deCurvas([_G.hull(R)]),q:'envolvente'});
+          const permitido=Masc.une(R,Masc.engorda(T,L*.6+1));const o=op[0]||{C:R,q:'sus partes'},z=Masc.comunes(o.C,permitido);if(z)M=Masc.une(R,z);
           const r=Math.max(2,Math.min(12,Math.sqrt(M.n)*.035));M=Masc.rellena(Masc.une(R,Masc.abre(Masc.cierra(M,r),r)||M));
           // si salió de óvalo y casi todo es óvalo, queda el óvalo limpio
-          if(o.q==='óvalo'&&Masc.iou(o.C,M)>.93)M=Masc.une(o.C,R);this.anota(`${p.nombre}: completada con ${o.q} (${Math.round(p.toca*100)}% tapada)`)}}
+          if((o.q==='óvalo'&&Masc.iou(o.C,M)>.93)||o.q==='círculo')M=Masc.une(o.C,R);this.anota(`${p.nombre}: completada con ${o.q} (${Math.round(p.toca*100)}% tapada)`)}}
       p.lleno=Masc.limpia(M,.02,.01)}
-    for(const p of P){const sg=Math.max(1.1,Math.min(3,Math.sqrt(p.lleno.n)/40));let c=Masc.curvas(p.lleno,sg);c=c.filter((q,i)=>!i||Math.abs(_G.area(q))>p.lleno.n*.004);
+    for(const p of P){if(p.ovalo&&p.lleno.e){p.curvas=[p.lleno.e];continue}const sg=Math.max(1.1,Math.min(3,Math.sqrt(p.lleno.n)/40));let c=Masc.curvas(p.lleno,sg);c=c.filter((q,i)=>!i||Math.abs(_G.area(q))>p.lleno.n*.004);
       // casi un círculo u óvalo: se deja perfecto
-      if(c.length===1&&p.lleno.n<this.W*this.H*.03){const red=/iris|pupila|brillo|bot[oó]n|esfera|cachete|pomp|bola|centro|ojo\b/i.test(p.nombre),e=_G.conica(c[0],false);if(e){const E=Masc.deCurvas([e]);if(Masc.iou(E,p.lleno)>(red?.84:.95)){c=[e];p.lleno=E}}}
+      if(c.length===1&&p.lleno.n<this.W*this.H*.03){const red=this.redondo(p)||/ojo\b/i.test(p.nombre),e=_G.conica(c[0],false);if(e){const E=Masc.deCurvas([e]);if(Masc.iou(E,p.lleno)>(red?.84:.95)){c=[e];p.lleno=E}}}
       p.curvas=c}
     return P}
+  // partes sueltas de una misma pieza: se unen con un puente por los extremos que se miran, sólo por debajo de lo que la tapa
+  puentes(R,T,L){let C=Masc.partes(R).filter(c=>c.n>Math.max(40,R.n*.03));if(C.length<2)return null;C.sort((a,b)=>b.n-a.n);if(C[1].n<C[0].n*.2)return null;// una parte grande con pedacitos: no es una pieza partida
+    const mk=c=>{const m=Masc.vacia(R.x,R.y,R.w,R.h);for(const i of c.px)m.F[i]=1;return Masc.cuenta(m)},ms=C.map(mk),rad=m=>{const b=Masc.pinta(Masc.vacia(m.x-1,m.y-1,m.w+2,m.h+2),m);for(let i=0;i<b.F.length;i++)b.F[i]^=1;let r=0;for(const v of Masc.dist(b.F,b.w,b.h))if(v>r)r=v;return r};
+    const permitido=Masc.une(R,Masc.engorda(T,L*1.5+2)),lado=Math.max(R.w,R.h);let out=R,n=0;const unido=[0];
+    while(unido.length<ms.length){let mejor=null;
+      for(const a of unido)for(let b=0;b<ms.length;b++){if(unido.includes(b))continue;const A=ms[a],B=ms[b],DB=Masc.dist(B.F,B.w,B.h);let d=1e9;for(let k=0;k<A.F.length;k++)if(A.F[k]&&DB[k]<d)d=DB[k];if(!mejor||d<mejor.d)mejor={a,b,d}}
+      const {a,b,d}=mejor;unido.push(b);if(d>lado*.6)continue;const A=ms[a],B=ms[b],w=1.4*Math.min(rad(A),rad(B))+L,DA=Masc.dist(A.F,A.w,A.h),DB=Masc.dist(B.F,B.w,B.h),Q=Masc.vacia(R.x,R.y,R.w,R.h);
+      for(let k=0;k<Q.F.length;k++)if((A.F[k]&&DB[k]<=d+w)||(B.F[k]&&DA[k]<=d+w))Q.F[k]=1;Masc.cuenta(Q);if(!Q.n)continue;
+      const H=Masc.deCurvas([_G.hull(Q)]),z=Masc.comunes(H,permitido);if(!z||Masc.cruce(H,permitido)<H.n*.5)continue;
+      const antes=Masc.partes(Masc.engorda(out,1)).length;let r=Masc.une(out,z);if(Masc.partes(Masc.engorda(r,1)).length>=antes&&Masc.cruce(H,permitido)>H.n*.6)r=Masc.une(out,H);if(Masc.partes(Masc.engorda(r,1)).length<antes){out=r;n++}}
+    return n?out:null}
+  redondo(p){return/iris|pupila|brillo|bot[oó]n|esfera|cachete|bola|bolita|fruto|baya|cereza|centro|perla/i.test(p.nombre)}
+  // ¿lo que se ve (todas sus partes) sigue un mismo óvalo? (la base de una esfera partida por la figura de enfrente)
+  ovaloTapado(R,T,L){const d=Masc.engorda(T,L+2),pts=[];for(const c of Masc.curvas(R,1.2))if(Math.abs(_G.area(c))>R.n*.03)for(const q of _G.remuestra(c,2))if(!Masc.ve(d,Math.floor(q[0]),Math.floor(q[1])))pts.push(q);if(pts.length<40)return null;
+    const e=_G.conica(pts,false);if(!e)return null;const C=Masc.deCurvas([e]),Q=_G.remuestra(e,2);if(C.n>R.n*6||Masc.cruce(C,R)<R.n*.9)return null;let s=0,ok=0;for(const [x,y] of pts){let b=1e9;for(const q of Q){const z=(q[0]-x)**2+(q[1]-y)**2;if(z<b)b=z}if(Math.sqrt(b)<Math.max(3,Math.sqrt(R.n)*.03))ok++}return ok>pts.length*.6?C:null}
+  esOjo(p){return/^(ojo|blanco del ojo|ojos)\b/i.test(p.nombre.trim())}
+  // el óvalo de una máscara: por su orilla, quitándole antes las puntitas (pestañas, párpado)
+  ovalo(M,quita){const Mo=quita?Masc.abre(M,quita)||M:M,c=Masc.curvas(Mo,1.5)[0];if(!c)return null;const e=_G.conica(_G.remuestra(c,2),false);if(!e)return null;const E=Masc.deCurvas([e]);E.e=e;return Masc.iou(E,Mo)>.82?E:null}
+  ojo(p,R,adelante,L){const cerca=Masc.engorda(Masc.deCurvas([_G.hull(R)]),L*2+2),Q=adelante.filter(q=>/iris|pupila|brillo/i.test(q.nombre)&&Masc.cruce(cerca,q.vis)>q.vis.n*.5);if(!Q.length)return null;
+    const M=Masc.rellena(Masc.cierra(Masc.une(R,...Q.map(q=>q.vis)),L+1));return this.ovalo(M,Math.max(L,Math.sqrt(M.n)*.1))}
+  iris(p,R,atras,L,adelante){const cerca=Masc.engorda(Masc.deCurvas([_G.hull(R)]),L+2),B=adelante.filter(q=>/brillo|pupila/i.test(q.nombre)&&Masc.cruce(cerca,q.vis)>q.vis.n*.6);if(B.length)R=Masc.rellena(Masc.cierra(Masc.une(R,...B.map(q=>q.vis)),L+1));
+    const ojo=atras.filter(q=>this.esOjo(q)&&q.lleno&&Masc.cruce(q.lleno,R)>R.n*.4)[0],Rc=ojo&&Masc.comunes(R,Masc.adelgaza(ojo.lleno,L*.3)||ojo.lleno)||R;let E=null;for(const k of [.08,.14,.22])if(!E)E=this.ovalo(Rc,Math.max(L*.6,Math.sqrt(Rc.n)*k));if(!E)return null;
+    if(ojo){const z=Masc.comunes(E,Masc.engorda(ojo.lleno,L*.4));if(z&&z.n<E.n*.97){const c=Masc.curvas(z,1.2)[0];if(c){const F=Masc.deCurvas([c]);F.e=c;return F}}}return E}
   // lo tapado lo dibuja la IA, como en Procreate: se le enseña cada pieza con lo que se ve marcado
   async contornos(){const L=this.grosor,pide=[];for(let i=0;i<this.P.length;i++){const p=this.P[i],R=Masc.rellena(p.vis),enc=this.P.slice(i+1).filter(q=>Masc.cruce(Masc.engorda(R,L+2),q.vis)>0);if(!enc.length)continue;const d=Masc.engorda(Masc.une(...enc.map(q=>q.vis)),L+2),o=this.orilla(R);let t=0;for(const [x,y] of o)if(Masc.ve(d,Math.floor(x),Math.floor(y)))t++;if(o.length&&t/o.length>.1&&p.vis.n>this.W*this.H*.0008)pide.push(p)}
     for(let i=0;i<pide.length;i+=4){const g=pide.slice(i,i+4),im=[],v=[];this.aviso&&this.aviso(`Dibujando lo tapado… ${Math.min(i+4,pide.length)} de ${pide.length}`);
@@ -172,9 +212,14 @@ Responde SOLO JSON: {"piezas":[{"imagen":1,"contorno":[[y,x],[y,x]]}]}`,im,r=>r&
 
   /* piezas iguales: una sola, con su cantidad */
   iguales(){const P=this.P,raiz=p=>{let q=p,k=0;while(q.igual&&k++<30)q=q.igual;return q},forma=(a,b)=>{const ca=this.cen(a.lleno),cb=this.cen(b.lleno);let mx=0;for(const e of [1,-1]){const q=Masc.deCurvas(a.curvas.slice(0,1).map(L=>L.map(([x,y])=>[cb[0]+(x-ca[0])*e,cb[1]+(y-ca[1])])));mx=Math.max(mx,Masc.iou(q,b.lleno))}return mx};
-    for(let i=0;i<P.length;i++)for(let j=0;j<i;j++){const a=P[i],b=P[j];if(a.igual||raiz(b)===a)continue;if(a.nombre.toLowerCase()!==b.nombre.toLowerCase()||a.color!==b.color)continue;if(Math.abs(a.lleno.n/b.lleno.n-1)>.18)continue;if(forma(a,b)>.8){a.igual=raiz(b);break}}
-    const g=new Map();for(const p of P){if(p.igual&&forma(p,raiz(p))<.6){p.igual=null}const r=raiz(p);(g.get(r)||g.set(r,[]).get(r)).push(p)}
-    const out=[];for(const [r,l] of g){const b=l.slice().sort((x,y)=>(x.toca||0)-(y.toca||0))[0];b.total=l.reduce((s,p)=>s+p.cant,0);out.push(b)}return P.filter(p=>out.includes(p))}
+    // bolitas, frutos, botones: como en el taller, las redondas del mismo nombre y color salen una vez aunque varíen un poco de tamaño
+    const redonda=p=>{if(p.redonda==null){const e=p.curvas[0]&&_G.conica(p.curvas[0],false);p.redonda=!!e&&p.curvas.length===1&&Masc.iou(Masc.deCurvas([e]),p.lleno)>.9&&p.lleno.n<this.W*this.H*.01;if(p.redonda){const [w,h]=[0,1].map(k=>Math.max(...e.map(q=>q[k]))-Math.min(...e.map(q=>q[k])));p.redonda=Math.max(w,h)<Math.min(w,h)*1.35}}return p.redonda};
+    for(const p of P)if(p.igual&&forma(p,raiz(p))<(redonda(p)?.45:.6))p.igual=null;// la IA dijo «igual» pero no se parecen: se vuelve a buscar
+    for(let i=0;i<P.length;i++)for(let j=0;j<i;j++){const a=P[i],b=P[j];if(a.igual||raiz(b)===a)continue;if(a.nombre.toLowerCase()!==b.nombre.toLowerCase()||a.color!==b.color)continue;
+      if(redonda(a)&&redonda(raiz(b))&&Math.abs(a.lleno.n/raiz(b).lleno.n-1)<.45){a.igual=raiz(b);break}
+      if(Math.abs(a.lleno.n/b.lleno.n-1)>.18)continue;if(forma(a,b)>.8){a.igual=raiz(b);break}}
+    const g=new Map();for(const p of P){if(p.igual&&forma(p,raiz(p))<(redonda(p)?.45:.6)){p.igual=null}const r=raiz(p);(g.get(r)||g.set(r,[]).get(r)).push(p)}
+    const out=[];for(const [r,l] of g){const b=redonda(r)?l.slice().sort((x,y)=>y.lleno.n-x.lleno.n)[0]:l.slice().sort((x,y)=>(x.toca||0)-(y.toca||0))[0];b.total=l.reduce((s,p)=>s+p.cant,0);out.push(b)}return P.filter(p=>out.includes(p))}
   cen(m){let x=0,y=0,n=0;for(let i=0;i<m.F.length;i+=2)if(m.F[i]){x+=i%m.w;y+=(i/m.w)|0;n++}return[m.x+x/n,m.y+y/n]}
 
   /* dentro de cada pieza va calcado el dibujo de lo que lleva encima (sólo las líneas del dibujo) */

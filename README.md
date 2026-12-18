@@ -55,3 +55,11 @@ El motor usa dos detectores: el recortador (SAM) y `regionesDeColor`, que encuen
 
 Si el redibujo falla, la app usa el método por foto (`motor.js`). `medicion/mide2.py` califica este método con dibujos de prueba que traen cortes y rayitas de más.
 
+### Ajustes con el Renito (esfera ovalada)
+
+- Si la línea de afuera trae un cortecito, el fondo ya no se mete a la figura: la orilla de la esfera se queda adentro.
+- Una pieza que se ve partida en dos (la cinta que pasa detrás del moño, la caja del regalo detrás de su cinta) se une por debajo de lo que la tapa, sin rellenar de más.
+- Una base partida por la figura de enfrente se completa con el óvalo de todo lo que se ve.
+- Ojos: el ojo sale en óvalo limpio, contando el iris y el brillo que lleva encima; el iris sale redondo y recortado con el ojo.
+- Frutos, bolitas y centros tapados se completan en círculo, y las redondas del mismo nombre y color salen una sola vez con su cantidad, como «Frutos 3 piezas».
+
