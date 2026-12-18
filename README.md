@@ -44,3 +44,14 @@ El motor usa dos detectores: el recortador (SAM) y `regionesDeColor`, que encuen
 2. Ese dibujo queda calcado, en gris claro, dentro de la pieza base a tamaño real; sólo las líneas que se ven.
 3. Cada pieza sale suelta con lo que lleva encima calcado adentro (la cara con ojos, nariz y boca; el pelo con la cara).
 4. Las piezas se acomodan apretadas alrededor de las grandes, las chicas en los huecos; al final van nombres y colores.
+
+## Método del taller (`dibujo.js`, el que usa la app por defecto)
+
+1. La IA de imágenes (Gemini «Nano Banana») redibuja la foto a línea negra sobre blanco. Si Gaby ya tiene el dibujo (Procreate), se sube en «¿Ya tienes el dibujo a línea?» y no se redibuja nada.
+2. Cada espacio cerrado del dibujo es un pedazo. La IA sólo junta pedazos en piezas y les pone nombre y color; una pieza sin pedazos no existe y no sale.
+3. Revisión: cada pieza pintada de un color con su nombre; la IA corrige pedazos mal puestos.
+4. Lo tapado lo dibuja la IA sobre el acercamiento de cada pieza, y sólo puede crecer por debajo de lo que la tapa.
+5. Dentro de cada pieza va calcado el dibujo de lo que lleva encima; luego se acomoda el molde.
+
+Si el redibujo falla, la app usa el método por foto (`motor.js`). `medicion/mide2.py` califica este método con dibujos de prueba que traen cortes y rayitas de más.
+

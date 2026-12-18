@@ -106,7 +106,11 @@ section.view[hidden]{display:none}
         <label for="cKey">Clave</label><input id="cKey" type="password" autocomplete="off" placeholder="AIza...">
         <div class="row" style="margin-top:8px"><button class="pri" id="cBtn">Conectar</button><button id="cNo">Ver borrador sin IA</button></div><p class="muted" id="cStat" role="status"></p>
       </div>
+      <label for="lineaIn" style="margin-top:12px">¿Ya tienes el dibujo a línea? (opcional)</label>
+      <input type="file" id="lineaIn" accept="image/*"><p class="muted">Si lo subes, la app usa tu dibujo tal cual en lugar de redibujar la foto.</p>
       <details class="more"><summary>Opciones avanzadas</summary>
+      <label for="metodo">Método</label>
+      <select id="metodo"><option value="dibujo">Dibujo a línea, pieza por pieza (como en el taller)</option><option value="foto">Por foto (método anterior)</option></select>
       <label for="familia">Tipo de despiece</label>
       <select id="familia">
         <option value="auto">Automático según la foto</option>
@@ -328,6 +332,7 @@ details.more{margin-top:14px}details.more summary{cursor:pointer;font-weight:700
 
 <script src="banco.js"></script>
 <script src="motor.js"></script>
+<script src="dibujo.js"></script>
 <script src="capas.js"></script>
 <script src="gorro.js"></script>
 <script src="referencias.js"></script>
@@ -379,8 +384,9 @@ $('#steps').addEventListener('click',e=>{const b=e.target.closest('button');if(!
 
 /* ---------- Paso 1: foto ---------- */
 $('#catB').addEventListener('click',async()=>{const c=$('#catC').value.trim().toUpperCase().replace(/[^A-Z0-9-]/g,'');if(!c)return;for(const d of ['nov26','nov29']){try{const r=await fetch(`/moldesgabys/images/actualizacion-${d}/${c}.webp`);if(r.ok)return ponFoto(await r.blob())}catch(e){}}toast('No encontré el modelo '+c)});
+$('#lineaIn').addEventListener('change',async e=>{const f=e.target.files[0];st.lineaImg=f?await imgDe(f):null;if(f)toast('Dibujo listo: se usará para separar las piezas')});
 $('#fileIn').addEventListener('change',e=>{const f=e.target.files[0];if(f)ponFoto(f)});
-function ponFoto(f){const u=URL.createObjectURL(f);const im=new Image();im.onload=()=>{st.img=im;st.file=f;st.silutas=null;st.foto0=null;limpiarResultado();$('#sinMolde').hidden=true;$('#dropTxt').innerHTML='';const t=document.createElement('img');t.src=u;t.alt='Foto de la figura';$('#dropTxt').append(t);$('#goPiezas').disabled=false;
+function ponFoto(f){const u=URL.createObjectURL(f);const im=new Image();im.onload=()=>{st.img=im;st.lineaImg=$('#lineaIn').files[0]?st.lineaImg:null;st.file=f;st.silutas=null;st.foto0=null;limpiarResultado();$('#sinMolde').hidden=true;$('#dropTxt').innerHTML='';const t=document.createElement('img');t.src=u;t.alt='Foto de la figura';$('#dropTxt').append(t);$('#goPiezas').disabled=false;
   for(const id of ['#mNum','#mNom']){
     const campo=$(id);
     if(campo.dataset.sugerencia===campo.value)campo.value='';
@@ -543,11 +549,38 @@ async function conMotor(conIA){
   cargarCapas(r.W,r.H,r.piezas.map(p=>({...p,nombre:fixText(varias.get(p.nombre.toLowerCase()).size>1&&p.figura?`${p.nombre} ${corta(p.figura)}`:p.nombre)})));
   r.piezas.forEach((p,i)=>{const q=st.pcs[i];q.duda=p.duda;q.aiName=q.name;q.aiQty=q.qty;q.aiColor=q.color});
 }
+/* ---------- Método del taller: redibujar a línea y separar pieza por pieza ---------- */
+const PROMPT_REDIBUJO='Redibuja esta figura de fieltro como una página para colorear: SOLO líneas negras de grosor parejo sobre fondo blanco liso. Misma composición, mismo tamaño y mismas proporciones que la foto; no cambies, agregues ni quites nada. Cada pieza de fieltro (también cada capa del ojo: blanco, iris, pupila y brillo; cachetes, boca, nariz, hojas, pétalos, orillas) debe quedar como una figura CERRADA con su línea. Sin sombras, sin color, sin textura de fieltro, sin puntadas, sin fondo, sin mesa, sin texto.';
+async function aiImagen(prompt,blob){const p=provider();if(!p)throw{code:'no_ai'};const data=(await b64(blob)).split(',')[1];
+  if(p==='gemini'){let ult;for(const m of [...new Set([ai.imodel,'gemini-3.1-flash-image','gemini-2.5-flash-image'].filter(Boolean))]){let r;
+      try{r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent`,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':ai.gkey},body:JSON.stringify({contents:[{role:'user',parts:[{text:prompt},{inline_data:{mime_type:'image/jpeg',data}}]}],generationConfig:{responseModalities:['TEXT','IMAGE']}})})}catch(e){throw{code:'network'}}
+      const j=await r.json().catch(()=>({}));if(!r.ok){ult={code:r.status===429?'rate_limited':r.status===403?'bad_key':'openai',message:(j.error&&j.error.message)||r.status};continue}
+      const parte=((j.candidates&&j.candidates[0]&&j.candidates[0].content&&j.candidates[0].content.parts)||[]).find(x=>x.inlineData||x.inline_data);if(parte){const d=parte.inlineData||parte.inline_data;ai.imodel=m;return fetch(`data:${d.mimeType||d.mime_type||'image/png'};base64,${d.data}`).then(x=>x.blob())}ult={code:'openai',message:'no regresó imagen'}}throw ult}
+  if(p==='openai'||p==='chatgpt'||ai.key){const f=new FormData();f.append('model','gpt-image-1');f.append('prompt',prompt);f.append('image',blob,'foto.jpg');let r;try{r=await fetch('https://api.openai.com/v1/images/edits',{method:'POST',headers:{Authorization:'Bearer '+ai.key},body:f})}catch(e){throw{code:'network'}}
+    const j=await r.json().catch(()=>({}));if(!r.ok||!j.data||!j.data[0])throw{code:'openai',message:(j.error&&j.error.message)||r.status};return fetch('data:image/png;base64,'+j.data[0].b64_json).then(x=>x.blob())}
+  throw{code:'no_ai'}}
+async function imgDe(b){const im=new Image();im.src=URL.createObjectURL(b);await im.decode();return im}
+async function conDibujo(){
+  const foto=st.img;let linea=st.lineaImg||null;
+  if(!linea&&await esDibujo())linea=foto;
+  if(!linea){busy('1 · Redibujando la figura a línea, con fondo blanco…');const c=document.createElement('canvas'),k=Math.min(1,1600/Math.max(foto.naturalWidth,foto.naturalHeight));c.width=Math.round(foto.naturalWidth*k);c.height=Math.round(foto.naturalHeight*k);c.getContext('2d').drawImage(foto,0,0,c.width,c.height);
+    linea=await imgDe(await aiImagen(PROMPT_REDIBUJO,await new Promise(r=>c.toBlob(r,'image/jpeg',.9))));st.lineaImg=linea}
+  const fx=fixes.slice(-20).map(f=>`"${f.de}" -> "${f.a}"`).join('; ');
+  const D=new Dibujo({linea,foto:linea===foto?null:foto,aviso:busy,pedir:async(t,b)=>{const r=await aiJSON(t,b);(st.diario=st.diario||[]).push({paso:st.diario.length+1,que:'dibujo',r});return r},colores:[...new Set(pal().map(p=>p.n))],ejemplos:examples(),correcciones:fx,nombre:$('#mNom').dataset.sugerencia===$('#mNom').value?'':$('#mNom').value.trim()});
+  window.__dibujo=D;const r=await D.correr();if(!r.piezas.length)throw new Error('Sin piezas');
+  {const c=$('#dibujoC');c.width=D.W;c.height=D.H;c.getContext('2d').drawImage(D.lienzoLinea,0,0);st.refsUsadas=[]}
+  const im=new Image();im.src=D.lienzoLinea.toDataURL('image/png');await im.decode();st.foto0=foto;st.img=im;st.lienzo=null;
+  st.motor={conIA:true,dudas:r.dudas,log:r.log};st.plantilla='motor';
+  const ys=r.piezas.flatMap(p=>p.capas.flat()),xs=ys.map(q=>q[0]),yy=ys.map(q=>q[1]),mn=a=>a.reduce((u,v)=>Math.min(u,v),1e9),mx=a=>a.reduce((u,v)=>Math.max(u,v),-1e9);const y0=mn(yy);st.fbMotor=[mn(xs),y0,mx(xs),y0+Math.max(r.alto,mx(yy)-y0)];
+  const varias=new Map();for(const p of r.piezas){const k=p.nombre.toLowerCase();varias.set(k,(varias.get(k)||new Set()));if(p.figura)varias.get(k).add(p.figura)}
+  cargarCapas(r.W,r.H,r.piezas.map(p=>({...p,nombre:fixText(varias.get(p.nombre.toLowerCase()).size>1&&p.figura?`${p.nombre} ${p.figura.toLowerCase()}`:p.nombre)})));
+  r.piezas.forEach((p,i)=>{const q=st.pcs[i];q.duda=p.duda;q.aiName=q.name;q.aiQty=q.qty;q.aiColor=q.color});
+}
 async function crear(){
   $('#sinMolde').hidden=true;$('#dibujoD').hidden=$('#gusto').hidden=true;if(!st.img)return toast('Primero sube la foto');
   if(st.foto0){st.img=st.foto0;st.foto0=null}
   const sel=$('#familia').value;st.fbMotor=null;st.motor=null;
-  if(!['auto','libre'].includes(sel)||await esDibujo())return crearConPlantilla();
+  if(!['auto','libre'].includes(sel)||(!provider()&&await esDibujo()))return crearConPlantilla();
   if(!provider()){$('#conectar').hidden=false;$('#conectar').scrollIntoView({block:'center'});return toast('Falta conectar la IA: es una sola vez')}
   return correrMotor(true);
 }
@@ -556,7 +589,7 @@ async function correrMotor(conIA){
   try{
     st.diario=[];st.lectura=null;st.conIA=conIA;st.faltan=[];st.pendientes=[];st.sinRecortador=false;st.matEdit=false;st.insEdit=false;st.rev=null;$('#oMat').value='';$('#oIns').value='';$('#oAlto').value=$('#mAlto').value;
     for(const [id,v] of [['#mNum','S-N'],['#mNom',(st.file?.name||'Figura').replace(/\.[^.]+$/,'')]]){const c=$(id);if(!c.value.trim()||c.dataset.sugerencia===c.value)c.value=c.dataset.sugerencia=v}
-    await conMotor(conIA);busy('Acomodando el molde a tamaño real…');await tick();refresh();buildMolde();
+    if(conIA&&($('#metodo')?.value||'dibujo')==='dibujo'){try{await conDibujo()}catch(e){if(e&&e.code==='cancelled')throw e;console.error(e);if(st.foto0){st.img=st.foto0;st.foto0=null}toast('No se pudo con el dibujo ('+(e&&e.message||aiErr(e))+'); se usa el método por foto.');await conMotor(conIA)}}else await conMotor(conIA);busy('Acomodando el molde a tamaño real…');await tick();refresh();buildMolde();
     const D=st.motor.dudas;st.rev={sig:sig(),ai:!conIA?{ok:'err',t:'Borrador sin IA',d:'Son las siluetas que se ven, sin nombre y sin completar lo tapado. Conecta la IA y vuelve a crear el molde.',faltan:[]}:D.length?{ok:'warn',t:'Revisión con IA, pieza por pieza',d:'Échale un ojo a: '+D.join(' · '),faltan:[]}:{ok:'ok',t:'Revisión con IA, pieza por pieza',d:'La IA comparó cada corte con la foto y no encontró errores ni faltantes.',faltan:[]}};
     st.revC=[...checks(),st.rev.ai];if(conIA&&st.refsUsadas?.length)st.revC.push({ok:'ok',t:'Moldes de referencia usados',d:st.refsUsadas.join(' · ')});$('#dibujoD').hidden=false;$('#gusto').hidden=!conIA;$('#gSi').disabled=false;$('#gSi').textContent='Me gustó, guardar en el banco';renderRev(st.revC);busy('');show('molde',true);
   }catch(e){console.error(e);busy('');if(st.foto0){st.img=st.foto0;st.foto0=null}const m=e&&e.code?aiErr(e):'No se pudo leer la foto ('+(e&&e.message||e)+').';$('#sinMolde').innerHTML='';$('#sinMolde').append('No salió el molde: '+m+' ');
