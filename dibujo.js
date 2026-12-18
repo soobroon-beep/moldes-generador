@@ -6,7 +6,7 @@
    4. El molde se acomoda después (igual que antes). */
 const _G=Motor.prototype;
 class Dibujo{
-  constructor({linea,foto,pedir,aviso,colores,nombre,ejemplos,correcciones}){
+  constructor({linea,foto,pedir,imagen,aviso,colores,nombre,ejemplos,correcciones}){this.imagen=imagen||null;
     const w=linea.naturalWidth||linea.width,h=linea.naturalHeight||linea.height,k=1400/Math.max(w,h);
     this.W=Math.round(w*k);this.H=Math.round(h*k);Object.assign(this,{foto,pedir,aviso,colores,nombre,ejemplos,correcciones});this.log=[];this.dudas=[];
     const c=document.createElement('canvas');c.width=this.W;c.height=this.H;const g=c.getContext('2d',{willReadFrequently:true});g.fillStyle='#fff';g.fillRect(0,0,this.W,this.H);g.imageSmoothingQuality='high';g.drawImage(linea,0,0,this.W,this.H);this.lienzoLinea=c;this.px=g.getImageData(0,0,this.W,this.H).data}
@@ -156,7 +156,7 @@ Responde SOLO JSON: {"cambios":[{"n":12,"a":3},{"n":30,"a":0,"nombre":"Cachete",
           // 1. si lo que se ve es redondo, se sigue el óvalo (cara, panza, cabeza)
           if(this.redondo(p)&&libre.length>12){const e=_G.conica(libre,true);if(e){const C=Masc.deCurvas([e]);if(Masc.cruce(C,R)>R.n*.85&&C.n<R.n*2.2&&dis(e,libre)<tol*1.5)op.push({C,q:'círculo'})}}
           if(this.orillaDe(p)&&p.ped.length>2){}else if(libre.length>20){const e=_G.conica(libre,false);if(e){const C=Masc.deCurvas([e]);if(C.n<R.n*3&&Masc.cruce(C,R)>R.n*.9&&dis(e,libre)<tol){op.push({C,q:'óvalo'})}}}
-          if(!op.length&&!this.orillaDe(p)){const C=this.ovaloTapado(R,T,L);if(C)op.push({C,q:'óvalo'})}
+          if(p.ia)op.unshift({C:p.ia,q:'dibujo de la IA'});if(!op.length&&!this.orillaDe(p)){const C=this.ovaloTapado(R,T,L);if(C)op.push({C,q:'óvalo'})}
           // 2. el contorno que dibujó la IA, enganchado a la orilla que se ve
           if(p.cont&&!(this.orillaDe(p)&&p.ped.length>2)){const sh={W:this.W,H:this.H,remuestra:_G.remuestra,fueraFoto:()=>0};let P=p.cont;try{P=_G.ancla.call(sh,P,R,T)}catch(e){}const C=Masc.deCurvas([P]);if(Masc.cruce(C,R)>R.n*.75&&C.n<R.n*6)op.push({C,q:'IA'});else this.anota(p.nombre+': el contorno de la IA no cuadra')}
           if(!unida)op.push({C:Masc.deCurvas([_G.hull(R)]),q:'envolvente'});
@@ -193,8 +193,54 @@ Responde SOLO JSON: {"cambios":[{"n":12,"a":3},{"n":30,"a":0,"nombre":"Cachete",
   iris(p,R,atras,L,adelante){const cerca=Masc.engorda(Masc.deCurvas([_G.hull(R)]),L+2),B=adelante.filter(q=>/brillo|pupila/i.test(q.nombre)&&Masc.cruce(cerca,q.vis)>q.vis.n*.6);if(B.length)R=Masc.rellena(Masc.cierra(Masc.une(R,...B.map(q=>q.vis)),L+1));
     const ojo=atras.filter(q=>this.esOjo(q)&&q.lleno&&Masc.cruce(q.lleno,R)>R.n*.4)[0],Rc=ojo&&Masc.comunes(R,Masc.adelgaza(ojo.lleno,L*.3)||ojo.lleno)||R;let E=null;for(const k of [.08,.14,.22])if(!E)E=this.ovalo(Rc,Math.max(L*.6,Math.sqrt(Rc.n)*k));if(!E)return null;
     if(ojo){const z=Masc.comunes(E,Masc.engorda(ojo.lleno,L*.4));if(z&&z.n<E.n*.97){const c=Masc.curvas(z,1.2)[0];if(c){const F=Masc.deCurvas([c]);F.e=c;return F}}}return E}
+
+  /* Filtro 3, como en Procreate: cada pieza tapada se dibuja sola y la IA de dibujo termina su contorno por donde estaba tapada.
+     Lo que sí se ve no cambia: de la respuesta sólo se toma lo que crece por debajo de lo que la tapaba. */
+  async completaIA(){if(!this.imagen)return;const P=this.P,L=this.grosor,lista=[];
+    for(let i=0;i<P.length;i++){const p=P[i];if(this.orillaDe(p)||this.redondo(p)||this.esOjo(p)||/iris|pupila|brillo|pesta|fleco/i.test(p.nombre))continue;
+      const R=Masc.rellena(p.vis),del=P.slice(i+1).filter(q=>Masc.cruce(Masc.engorda(R,L+2),q.vis)>0);if(!del.length)continue;const T=Masc.une(...del.map(q=>q.vis)),d=Masc.engorda(T,L+2),o=this.orilla(R);let t=0;for(const [x,y] of o)if(Masc.ve(d,Math.floor(x),Math.floor(y)))t++;
+      if(o.length&&t/o.length>.12&&p.vis.n>this.W*this.H*.0015)lista.push({p,R,T:Masc.une(...P.slice(i+1).map(q=>q.vis))})}
+    let hechas=0,fallas=0;
+    for(let k=0;k<lista.length;k++){const {p,R,T}=lista[k];this.aviso&&this.aviso(`3 · Completando lo tapado: ${p.nombre} (${k+1} de ${lista.length})…`);
+      try{const m=await this.completaUna(p,R,T);if(m){p.ia=m;hechas++;this.anota(p.nombre+': la IA dibujó lo tapado')}else fallas++}
+      catch(e){if(e&&['cancelled','bad_key','not_granted'].includes(e.code))throw e;fallas++;this.anota(p.nombre+': sin dibujo de la IA ('+(e.code||e.message||e)+')');if(e&&(e.code==='no_ai'||e.code==='rate_limited'&&fallas>2))break}}
+    if(lista.length)this.anota(`filtro 3: ${hechas} de ${lista.length} piezas completadas por la IA de dibujo`)}
+  async completaUna(p,R,T){const L=this.grosor,b=R,lado=Math.max(b.w,b.h),m=lado*.45+L*4,x0=b.x-m,y0=b.y-m,w=b.w+2*m,h=b.h+2*m,k=Math.min(4,900/Math.max(w,h)),cw=Math.round(w*k),chh=Math.round(h*k);
+    // dibujo de la pieza sola: sus líneas en negro; lo que la tapaba, en gris claro
+    const c=document.createElement('canvas');c.width=cw;c.height=chh;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,cw,chh);
+    const pinta=(M,col)=>{const z=document.createElement('canvas');z.width=this.W;z.height=this.H;const zg=z.getContext('2d'),im=zg.createImageData(M.w,M.h);for(let i=0;i<M.F.length;i++)if(M.F[i]){im.data[i*4]=col[0];im.data[i*4+1]=col[1];im.data[i*4+2]=col[2];im.data[i*4+3]=255}zg.putImageData(im,M.x,M.y);return z};
+    const caja=Masc.deCurvas([[[x0,y0],[x0+w,y0],[x0+w,y0+h],[x0,y0+h]]]),zona=Masc.comunes(Masc.engorda(T,L),caja);
+    if(zona)g.drawImage(pinta(Masc.quita(zona,R)||zona,[215,215,215]),-x0*k,-y0*k,this.W*k,this.H*k);
+    // las líneas del dibujo que son de esta pieza (su orilla y lo de adentro)
+    const mia=Masc.engorda(R,L*.7+1),lin=document.createElement('canvas');lin.width=this.W;lin.height=this.H;const lg=lin.getContext('2d'),src=this.px,im=lg.createImageData(mia.w,mia.h);
+    for(let y=0;y<mia.h;y++)for(let x=0;x<mia.w;x++){if(!mia.F[y*mia.w+x])continue;const X=x+mia.x,Y=y+mia.y;if(X<0||Y<0||X>=this.W||Y>=this.H)continue;const j=(Y*this.W+X)*4,v=src[j]*.3+src[j+1]*.59+src[j+2]*.11;if(v<150){const o=(y*mia.w+x)*4;im.data[o+3]=255}}
+    lg.putImageData(im,mia.x,mia.y);g.drawImage(lin,-x0*k,-y0*k,this.W*k,this.H*k);
+    const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.92));
+    const prompt=`Esto es UNA pieza de fieltro (${p.nombre}${p.figura?' de '+p.figura:''}) recortada del dibujo de una figura. Las líneas negras son lo que se ve de la pieza. Lo gris es lo que la tapaba en la figura armada: ahí la pieza sigue por debajo pero su línea falta.
+Completa la pieza como la cortaría una costurera antes de armar: continúa el contorno negro por debajo de lo gris con la forma natural de la pieza (una lazada llega hasta el centro del moño, una cabeza sigue redonda, una hoja llega a su base) y ciérralo. NO cambies, muevas ni borres ninguna línea negra que ya está. Quita lo gris.
+Devuelve la imagen del MISMO tamaño y encuadre, sólo líneas negras sobre fondo blanco, líneas limpias y parejas.`;
+    const out=await this.imagen(prompt,blob);if(!out)return null;
+    const ib=await createImageBitmap(out),c2=document.createElement('canvas');c2.width=cw;c2.height=chh;const g2=c2.getContext('2d');g2.fillStyle='#fff';g2.fillRect(0,0,cw,chh);g2.drawImage(ib,0,0,cw,chh);const px=g2.getImageData(0,0,cw,chh).data;
+    // lo blanco encerrado por la línea de la respuesta
+    const N=cw*chh,lin2=new Uint8Array(N);for(let i=0;i<N;i++)lin2[i]=(px[i*4]*.3+px[i*4+1]*.59+px[i*4+2]*.11)<140?1:0;
+    const Dl=Masc.dist(lin2,cw,chh),gr=Math.max(1.5,L*k*.35),cerr=new Uint8Array(N);for(let i=0;i<N;i++)cerr[i]=Dl[i]<=gr?1:0;
+    const lab=new Int32Array(N).fill(-1),pila=new Int32Array(N),tam=[];let id=0;
+    for(let s=0;s<N;s++){if(cerr[s]||lab[s]>=0)continue;let q=0,n=0,borde=false;pila[q++]=s;lab[s]=id;while(q){const i=pila[--q],x=i%cw,y=(i/cw)|0;n++;if(!x||!y||x===cw-1||y===chh-1)borde=true;for(const j of [x?i-1:-1,x<cw-1?i+1:-1,i-cw,i+cw]){if(j<0||j>=N||cerr[j]||lab[j]>=0)continue;lab[j]=id;pila[q++]=j}}tam.push({n,borde});id++}
+    // la pieza vista, en coordenadas de esta imagen (sin su orilla), para escoger el espacio que le toca
+    const nucleo=Masc.adelgaza(R,L*.8+1)||R,cuenta=new Map();for(let y=0;y<nucleo.h;y+=2)for(let x=0;x<nucleo.w;x+=2){if(!nucleo.F[y*nucleo.w+x])continue;const X=Math.round((x+nucleo.x-x0)*k),Y=Math.round((y+nucleo.y-y0)*k);if(X<0||Y<0||X>=cw||Y>=chh)continue;const l=lab[Y*cw+X];if(l>=0&&!tam[l].borde)cuenta.set(l,(cuenta.get(l)||0)+1)}
+    let tot=0;for(let y=0;y<nucleo.h;y+=2)for(let x=0;x<nucleo.w;x+=2)if(nucleo.F[y*nucleo.w+x])tot++;
+    // la pieza puede venir partida por sus líneas de adentro: se juntan los espacios que caen sobre lo que se ve
+    const mios=[...cuenta].filter(([l,n])=>n>tot*.03||n>tam[l].n/4*.5).map(([l])=>l);if(!mios.length)return null;let cubre=0;for(const l of mios)cubre+=cuenta.get(l);if(cubre<tot*.7)return null;
+    const S=new Uint8Array(N);for(let i=0;i<N;i++)if(lab[i]>=0&&mios.includes(lab[i]))S[i]=1;const Ds=Masc.dist(S,cw,chh);for(let i=0;i<N;i++)if(!S[i]&&Ds[i]<=gr+1.5)S[i]=1;// le regresa su línea
+    // de vuelta al tamaño del dibujo
+    const M=Masc.vacia(Math.floor(x0),Math.floor(y0),Math.ceil(w)+1,Math.ceil(h)+1);for(let y=0;y<M.h;y++)for(let x=0;x<M.w;x++){const X=Math.round((x+M.x-x0)*k),Y=Math.round((y+M.y-y0)*k);if(X>=0&&Y>=0&&X<cw&&Y<chh&&S[Y*cw+X])M.F[y*M.w+x]=1}
+    const A=Masc.rellena(Masc.limpia(Masc.ajusta(Masc.cuenta(M)),.05,.05));if(!A)return null;
+    // revisión: tiene que contener lo que se ve, y lo que creció tiene que ir debajo de lo que la tapaba
+    const dentro=Masc.cruce(A,R)/R.n,nuevo=Masc.quita(A,Masc.engorda(R,L)),bajo=nuevo?Masc.cruce(nuevo,Masc.engorda(T,L*1.5+2))/nuevo.n:1;
+    this.anota(`${p.nombre}: IA cubre ${Math.round(dentro*100)}% de lo visto, ${Math.round(bajo*100)}% de lo nuevo va debajo`);
+    if(dentro<.85||A.n>R.n*5||bajo<.75)return null;return A}
   // lo tapado lo dibuja la IA, como en Procreate: se le enseña cada pieza con lo que se ve marcado
-  async contornos(){const L=this.grosor,pide=[];for(let i=0;i<this.P.length;i++){const p=this.P[i],R=Masc.rellena(p.vis),enc=this.P.slice(i+1).filter(q=>Masc.cruce(Masc.engorda(R,L+2),q.vis)>0);if(!enc.length)continue;const d=Masc.engorda(Masc.une(...enc.map(q=>q.vis)),L+2),o=this.orilla(R);let t=0;for(const [x,y] of o)if(Masc.ve(d,Math.floor(x),Math.floor(y)))t++;if(o.length&&t/o.length>.1&&p.vis.n>this.W*this.H*.0008)pide.push(p)}
+  async contornos(){const L=this.grosor,pide=[];for(let i=0;i<this.P.length;i++){const p=this.P[i],R=Masc.rellena(p.vis),enc=this.P.slice(i+1).filter(q=>Masc.cruce(Masc.engorda(R,L+2),q.vis)>0);if(!enc.length)continue;const d=Masc.engorda(Masc.une(...enc.map(q=>q.vis)),L+2),o=this.orilla(R);let t=0;for(const [x,y] of o)if(Masc.ve(d,Math.floor(x),Math.floor(y)))t++;if(o.length&&t/o.length>.1&&p.vis.n>this.W*this.H*.0008&&!p.ia)pide.push(p)}
     for(let i=0;i<pide.length;i+=4){const g=pide.slice(i,i+4),im=[],v=[];this.aviso&&this.aviso(`Dibujando lo tapado… ${Math.min(i+4,pide.length)} de ${pide.length}`);
       for(const p of g){const b=p.vis,l=Math.max(b.w,b.h),m=Math.max(30,l*.45),x=b.x-m,y=b.y-m,w=b.w+2*m,h=b.h+2*m,k=900/Math.max(w,h),c=document.createElement('canvas');c.width=Math.round(w*k);c.height=Math.round(h*k);const G=c.getContext('2d');G.fillStyle='#fff';G.fillRect(0,0,c.width,c.height);G.scale(k,k);G.translate(-x,-y);G.drawImage(this.lienzoLinea,0,0);
         const P=new Path2D();for(const q of Masc.curvas(p.vis,1.2)){q.forEach(([a,b],j)=>j?P.lineTo(a,b):P.moveTo(a,b));P.closePath()}G.fillStyle='rgba(0,200,110,.35)';G.fill(P,'evenodd');G.strokeStyle='#0a8';G.lineWidth=2.5/k;G.stroke(P);
@@ -228,7 +274,7 @@ Responde SOLO JSON: {"piezas":[{"imagen":1,"contorno":[[y,x],[y,x]]}]}`,im,r=>r&
 
   async correr(){this.aviso&&this.aviso('Separando el dibujo en pedazos…');await new Promise(r=>setTimeout(r,20));this.pedazos();
     this.aviso&&this.aviso('La IA junta los pedazos en piezas…');await this.nombra();this.aviso&&this.aviso('Revisando el despiece pieza por pieza…');for(let v=0;v<2;v++){let n=0;try{n=await this.revisa()}catch(e){if(e&&['cancelled','bad_key','no_ai','not_granted'].includes(e.code))throw e;this.anota('sin revisión: '+(e.code||e))}if(!n)break}
-    this.prepara();await this.contornos();this.aviso&&this.aviso('Completando lo tapado de cada pieza…');await new Promise(r=>setTimeout(r,20));this.arma();return this.salida()}
+    this.prepara();await this.completaIA();await this.contornos();this.aviso&&this.aviso('Completando lo tapado de cada pieza…');await new Promise(r=>setTimeout(r,20));this.arma();return this.salida()}
   salida(){const fin=this.iguales(),piezas=fin.map(p=>({nombre:p.nombre,figura:p.figura,color:p.color,cant:p.total||p.cant,nota:p.nota||'',capas:p.curvas,guias:[],lineas:this.guias(p),duda:''}));
     let t=1e9,u=-1e9;for(const p of this.P)for(const L of p.curvas)for(const [,y] of L){t=Math.min(t,y);u=Math.max(u,y)}
     return{W:this.W,H:this.H,dx:0,dy:0,foto:[this.W,this.H],alto:u-t,piezas,dudas:this.dudas,log:this.log}}

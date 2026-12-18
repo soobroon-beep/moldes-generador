@@ -1,4 +1,4 @@
-const C='moldes-v33',F=['./','index.html','motor.js','dibujo.js','banco.js','pesos.js','lectura.js','tacitas.js','detector.js','objetos.js','formas.js','reconstruir.js','regalos.js','corona.js','filtros.js','taller.js','perfiles.js','capas.js','gorro.js','referencias.js','manifest.webmanifest','icon-192.png','icon-512.png'];
+const C='moldes-v34',F=['./','index.html','motor.js','dibujo.js','banco.js','pesos.js','lectura.js','tacitas.js','detector.js','objetos.js','formas.js','reconstruir.js','regalos.js','corona.js','filtros.js','taller.js','perfiles.js','capas.js','gorro.js','referencias.js','manifest.webmanifest','icon-192.png','icon-512.png'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(C).then(c=>c.addAll(F)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==C&&x!=='recortador-2').map(x=>caches.delete(x)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{const u=new URL(e.request.url);if(e.request.method!=='GET'||/openai\.com|googleapis\.com$/.test(u.hostname)&&!/fonts/.test(u.hostname))return;

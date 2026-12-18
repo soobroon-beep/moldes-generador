@@ -219,6 +219,7 @@ with sync_playwright() as pw:
         u=r.request.url
         if 'generativelanguage' in u:
             bd=json.loads(r.request.post_data)
+            if 'UNA pieza de fieltro' in bd['contents'][0]['parts'][0]['text']:return r.abort()  # el filtro 3 (dibujo de lo tapado) no se simula
             if 'responseModalities' in json.dumps(bd.get('generationConfig',{})):return r.fulfill(json={'candidates':[{'content':{'parts':[{'inlineData':{'mimeType':'image/png','data':base64.b64encode(open(f'{nom}_linea.png','rb').read()).decode()}}]}}]})
             t=bd['contents'][0]['parts'][0]['text'];cta[0]+=1
             try:return r.fulfill(json={'candidates':[{'content':{'parts':[{'text':json.dumps(resp(pg,t,cta[0]))}]}}]})
