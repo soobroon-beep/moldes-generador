@@ -1663,7 +1663,7 @@ function layoutStrip(){
   shapes.sort((a,b)=>b.S.bw*b.S.bh-a.S.bw*a.S.bh);
   for(const sh of shapes){const {p,S,txt}=sh;if(sh.blk){const c=cellsOf(S,s,false);const a=pk.find(c)||[0,pk.H];pk.mark(c,a[0],a[1]);const ox=MG+(a[0]+1)*RES,oy=(a[1]+1)*RES;for(const i of sh.blk)blocks.push(i.t==='poly'?{...i,pts:i.pts.map(([x,y])=>[x+ox,y+oy])}:{...i,x:i.x+ox,y:i.y+oy});continue}
     const c0=cellsOf(S,s,false,txt),c1=txt?null:cellsOf(S,s,true);const a=pk.find(c0),b=c1?pk.find(c1):null;let ch=null,pos=null,rot=false;
-    if(a&&(!b||a[1]+c0.ch<=b[1]+c1.ch)){ch=c0;pos=a}else if(b){ch=c1;pos=b;rot=true}
+    if(a&&(!b||a[1]+c0.ch<=b[1]+c1.ch+Math.max(6,c0.ch*1.5))){ch=c0;pos=a}else if(b){ch=c1;pos=b;rot=true}
     if(!ch){warn.push(p);ch=c0;pos=[0,pk.H];}pk.mark(ch,pos[0],pos[1]);placed.push({...sh,x:pos[0],y:pos[1],rot,sxo:ch.sxo||0})}
   st._placed=placed.map(pl=>({n:pl.p.name,x:pl.x*RES,y:pl.y*RES,w:Math.round(pl.S.bw*s),h:Math.round(pl.S.bh*s),rot:pl.rot,poly:!!pl.S.poly}));
   // dibujo de piezas (origen y=0, luego se recorre)
