@@ -18,6 +18,14 @@ Las piezas iguales se dibujan una sola vez con su cantidad total.
 
 Guarda foto y molde de cada modelo en el dispositivo (IndexedDB). Al crear un molde, la app busca los más parecidos y se los enseña a la IA como ejemplo. Los moldes que gustan se agregan con un botón. **Este repositorio es público: nunca subir aquí los moldes ni el archivo del banco.**
 
+## Cambios y opiniones (`cambios.js`, `dictado.js`)
+
+- **¿Le cambiamos algo?** En la pantalla del molde se escribe o se dicta un cambio («las orejas más grandes»), y si se quiere se toca antes la pieza. La IA no redibuja la figura: contesta qué pieza cambia y cómo (mover, escala, giro, suavizar, trazo nuevo, nombre, color, cantidad, agregar, quitar, unir) y la app lo aplica sólo ahí. Las demás piezas quedan idénticas y la escala no se mueve. El calco dentro de las piezas de abajo se corrige alrededor de lo que cambió, también el de la pieza gemela (el otro ojo, la otra oreja). Un trazo que se cruza o cae en otro lado no se aplica y se avisa. Se puede deshacer.
+- **¿Cómo quedó?** Me gustó, Más o menos o No me gustó, con lo que falló. La IA convierte la opinión en reglas cortas (`lecciones`), que se leen al crear los moldes siguientes con los tres métodos: primero las de figuras parecidas y luego las más nuevas. Se ven y se quitan en Ajustes, y van en el respaldo del cerebro. «Me gustó» también guarda el molde en el banco.
+- **Dictar** usa el dictado del navegador. Si no lo trae (Brave), graba y lo pasa a texto con Gemini o ChatGPT; con Claude solo no hay quien oiga la grabación.
+
+Prueba sin IA: `node prueba-cambios.cjs`.
+
 ## IA
 
 Sin IA sólo sale un borrador sin nombres. Opciones:

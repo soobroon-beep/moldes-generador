@@ -35,5 +35,5 @@ App familiar y privada: sale el molde de fieltro a partir de la foto de una figu
 - Nunca subir al repo moldes, fotos de modelos ni el archivo del banco.
 
 ## Mapa
-- `motor.js` (geometría) · `perfiles.js`, `reconstruir.js`, `dibujo.js`, `formas.js`, `capas.js`, `vectorial.js` (método para Claude) · `filtros.js` (revisión) · `taller.js` · `banco.js` · `index.html` (interfaz) · `sam/` (recortador, no leer)
+- `motor.js` (geometría) · `perfiles.js`, `reconstruir.js`, `dibujo.js`, `formas.js`, `capas.js`, `vectorial.js` (método para Claude) · `cambios.js` (cambios pequeños sobre el molde hecho y lecciones aprendidas) · `dictado.js` (voz) · `filtros.js` (revisión) · `taller.js` · `banco.js` · `index.html` (interfaz) · `sam/` (recortador, no leer)
 - Pruebas: `node prueba-motor.cjs` y las demás `prueba-*.cjs`. Medición: `medicion/`. Detalle en `README.md`.

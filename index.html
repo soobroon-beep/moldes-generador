@@ -196,34 +196,44 @@ textarea{min-height:110px}
 .rb details summary{cursor:pointer;font-weight:700;margin-top:8px}
 details.more{margin-top:14px}details.more summary{cursor:pointer;font-weight:700;color:var(--mut)}
 .dl{display:flex;gap:10px;flex-wrap:wrap}.dl .pri{min-height:56px;font-size:18px;flex:1 1 260px}
+/* el molde a un lado; al otro, lo que se hace con él en orden: cambiar, descargar, opinar */
+.mesa{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(320px,1fr);gap:18px;align-items:start;margin-bottom:18px}
+.mesa .pages{margin-top:0}.mesa .strip{max-width:none}.lado{display:grid;gap:14px}.lado h2{font-size:20px}.lado h2+p{margin:6px 0 0}
+.lado .grid2{grid-template-columns:minmax(0,1fr)}.lado textarea{min-height:84px;display:block}.lado .dl{margin-top:12px}
+@media(min-width:861px){.lado{position:sticky;top:88px;max-height:calc(100vh - 100px);overflow:auto;overscroll-behavior:contain}}
+@media(max-width:860px){.mesa{grid-template-columns:minmax(0,1fr)}}
+#v-molde>details.card{margin-bottom:14px}
+.accion{margin-top:10px}.accion button{flex:1 1 150px;min-height:52px}
+.mic{display:inline-flex;align-items:center;justify-content:center;gap:8px}.mic svg{flex:none}.mic[aria-pressed=true]{background:var(--tq);border-color:var(--tq);color:#fff}
+#cmU{margin-top:10px;width:100%}
+.charla{display:grid;gap:10px}.charla:not(:empty){margin-top:12px}.charla article{border-top:1px solid var(--line);padding-top:10px}.charla p{margin:0;overflow-wrap:anywhere}.charla .yo{font-weight:700}.charla .yo::before{content:"Pediste: ";color:var(--mut);font-weight:400}.charla p+p{margin-top:4px}.charla .no{color:light-dark(#a3420a,#ffb27a)}.charla .fuera{opacity:.6}
+.charla canvas{width:100%;border-radius:10px;background:#fff;margin-top:8px;display:block}.clave{display:flex;gap:16px;font-size:13px;color:var(--mut)}.clave i{display:inline-block;width:22px;border-top:3px solid var(--fi);vertical-align:middle;margin-right:6px}.clave i.a{border-top:3px dashed #8d8d8d}
+.ficha{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:12px 0 0;padding:2px 2px 2px 14px;border-radius:12px;border:1.5px solid var(--tq)}.ficha[hidden]{display:none}.ficha button{border:0;background:none;min-width:44px}
+.votos{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}.votos label,.fallas label{margin:0;position:relative;color:inherit}.votos input,.fallas input{position:absolute;opacity:0;inset:0;width:100%;height:100%;min-height:0;cursor:pointer;margin:0}
+.votos span{display:grid;place-items:center;text-align:center;min-height:56px;padding:6px;border-radius:12px;border:1.5px solid var(--line);font-size:15px;line-height:1.2}.votos input:checked+span{background:var(--fi);border-color:var(--fi);color:#fff}
+#gFal{border:0;padding:0;margin:12px 0 0}#gFal legend{font-weight:700;font-size:14px;color:var(--mut);padding:0;margin-bottom:6px}.fallas{display:flex;flex-wrap:wrap;gap:8px}.fallas span{display:block;padding:9px 14px;border-radius:999px;border:1.5px solid var(--line);font-size:14px}.fallas input:checked+span{background:var(--tq);border-color:var(--tq);color:#fff}
+.votos input:focus-visible+span,.fallas input:focus-visible+span{outline:3px solid var(--tq);outline-offset:2px}
+.reglas{list-style:none;padding:0;margin:8px 0 0;display:grid;gap:6px}.reglas li{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:6px 6px 6px 12px;border:1px solid var(--line);border-radius:12px;font-size:15px}.reglas span{overflow-wrap:anywhere}.reglas button{flex:none;font-size:14px}
+#gFin .row{margin-top:12px}#gFin p{margin:8px 0 0}#gFin button.pri{flex:1 1 220px}
+.pg svg .marca{fill:rgba(209,24,139,.13);stroke:#d1188b;stroke-width:1.6;pointer-events:none}.pg.toca svg{cursor:pointer}
 </style>
 <section class="view" id="v-molde" hidden>
   <div class="rb"><h2 id="rbT">Molde</h2><p id="balance"></p><button id="otraRevision">Volver a crear con IA</button><details><summary>Ver la revisión completa</summary><ul id="rbL"></ul></details></div>
-  <div class="card" id="gusto" style="margin-bottom:14px" hidden>
-    <b>¿Quedó bien este molde?</b> <span class="muted">Si lo guardas, la próxima figura parecida lo usa de ejemplo.</span>
-    <div class="row" style="margin-top:8px"><button class="tq" id="gSi">Me gustó, guardar en el banco</button></div>
-  </div>
-  <details class="more" id="diaD" style="margin-top:12px"><summary>Registro de la IA</summary><p class="muted">Lo que contestó la IA en cada paso. Sirve para encontrar por qué una pieza salió mal.</p><div class="row"><button id="diaB">Copiar registro</button></div><pre id="diaP" style="max-height:260px;overflow:auto;white-space:pre-wrap;font-size:11px"></pre></details>
-      <details class="card" id="dibujoD" style="margin-bottom:14px" open hidden>
-    <summary style="cursor:pointer;font-weight:700">Dibujo a línea de la figura</summary>
-    <canvas id="dibujoC" aria-label="Figura redibujada a línea negra sobre fondo blanco"></canvas>
-    <div class="row" style="margin-top:10px"><button id="dibujoB">Descargar dibujo a línea</button></div>
-  </details>
-  <details class="card" id="comparar" open>
-    <summary style="cursor:pointer;font-weight:700">Comparar cada pieza con la foto</summary>
-    <div style="display:flex;gap:8px;margin:12px 0">
-      <button id="atrasVista" aria-label="Pieza anterior">←</button>
-      <select id="listaVista" aria-label="Pieza para comparar" style="flex:1;min-width:0"></select>
-      <button id="sigueVista" aria-label="Pieza siguiente">→</button>
+  <div class="mesa">
+    <div class="pages" id="pages"></div>
+    <div class="lado">
+    <div class="card" id="cambiosP" hidden>
+      <h2>¿Le cambiamos algo?</h2>
+      <p class="muted">Dilo con tus palabras. Sólo se cambia lo que pidas; lo demás queda igual. Si quieres, primero toca la pieza en el molde.</p>
+      <div id="cmL" class="charla" role="log" aria-label="Cambios pedidos"></div>
+      <p id="cmPz" class="ficha" hidden><span>Pieza: <b></b></span><button id="cmPx" aria-label="Ya no señalar esta pieza">✕</button></p>
+      <label for="cmT">Qué le cambio</label>
+      <textarea id="cmT" placeholder="Haz las orejas un poco más grandes y quítale una hoja"></textarea>
+      <div class="row accion"><button id="cmV" class="mic" aria-pressed="false"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span>Dictar</span></button><button class="pri" id="cmB">Hacer el cambio</button></div>
+      <button id="cmU" hidden>Deshacer el último cambio</button>
     </div>
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
-      <canvas id="fotoVista" aria-label="Contorno en la foto" style="width:100%;height:clamp(180px,37vw,400px);object-fit:contain"></canvas>
-      <canvas id="piezaVista" aria-label="Pieza completa" style="width:100%;height:clamp(180px,37vw,400px);object-fit:contain;background:#f3eff2;border-radius:12px"></canvas>
-    </div>
-    <p id="datoVista" aria-live="polite"></p>
-    <p class="muted">El contorno rosa muestra dónde se colocaría la pieza. La vista de color incluye la parte que quedaría cubierta. Las dos vistas usan escalas distintas.</p>
-  </details>
-  <div class="card">
+    <div class="card" id="bajar">
+      <h2>Descargar</h2>
     <div class="dl">
       <button class="pri" id="dPdf">Descargar PDF para plotter (60 cm)</button>
       <button id="dPdfL">PDF en hojas carta</button>
@@ -247,7 +257,46 @@ details.more{margin-top:14px}details.more summary{cursor:pointer;font-weight:700
     </div>
     </details>
   </div>
-  <div class="pages" id="pages"></div>
+    <div class="card" id="gusto" hidden>
+      <h2>¿Cómo quedó?</h2>
+      <p class="muted">Tu opinión se queda guardada y la app la toma en cuenta en los próximos moldes.</p>
+      <div id="gForm">
+        <div class="votos" role="radiogroup" aria-label="Calificación del molde">
+          <label><input type="radio" name="voto" value="bien"><span>Me gustó</span></label>
+          <label><input type="radio" name="voto" value="regular"><span>Más o menos</span></label>
+          <label><input type="radio" name="voto" value="mal"><span>No me gustó</span></label>
+        </div>
+        <div id="gMas" hidden>
+          <fieldset id="gFal"><legend>¿Qué falló?</legend><div class="fallas"></div></fieldset>
+          <label for="gT" id="gTl">Cuéntame más</label>
+          <textarea id="gT"></textarea>
+          <div class="row accion"><button id="gV" class="mic" aria-pressed="false"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span>Dictar</span></button><button class="pri" id="gSi">Guardar opinión</button></div>
+        </div>
+      </div>
+      <div id="gFin" role="status" hidden></div>
+    </div>
+    </div>
+  </div>
+  <details class="card" id="comparar" open>
+    <summary style="cursor:pointer;font-weight:700">Comparar cada pieza con la foto</summary>
+    <div style="display:flex;gap:8px;margin:12px 0">
+      <button id="atrasVista" aria-label="Pieza anterior">←</button>
+      <select id="listaVista" aria-label="Pieza para comparar" style="flex:1;min-width:0"></select>
+      <button id="sigueVista" aria-label="Pieza siguiente">→</button>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+      <canvas id="fotoVista" aria-label="Contorno en la foto" style="width:100%;height:clamp(180px,37vw,400px);object-fit:contain"></canvas>
+      <canvas id="piezaVista" aria-label="Pieza completa" style="width:100%;height:clamp(180px,37vw,400px);object-fit:contain;background:#f3eff2;border-radius:12px"></canvas>
+    </div>
+    <p id="datoVista" aria-live="polite"></p>
+    <p class="muted">El contorno rosa muestra dónde se colocaría la pieza. La vista de color incluye la parte que quedaría cubierta. Las dos vistas usan escalas distintas.</p>
+  </details>
+  <details class="card" id="dibujoD" style="margin-bottom:14px" open hidden>
+    <summary style="cursor:pointer;font-weight:700" id="dibujoT">Dibujo a línea de la figura</summary>
+    <canvas id="dibujoC" aria-label="Figura redibujada a línea negra sobre fondo blanco"></canvas>
+    <div class="row" style="margin-top:10px"><button id="dibujoB">Descargar dibujo a línea</button></div>
+  </details>
+  <details class="more" id="diaD" style="margin-top:12px"><summary>Registro de la IA</summary><p class="muted">Lo que contestó la IA en cada paso. Sirve para encontrar por qué una pieza salió mal.</p><div class="row"><button id="diaB">Copiar registro</button></div><pre id="diaP" style="max-height:260px;overflow:auto;white-space:pre-wrap;font-size:11px"></pre></details>
 </section>
 
 <!-- AJUSTES -->
@@ -307,6 +356,9 @@ details.more{margin-top:14px}details.more summary{cursor:pointer;font-weight:700
       <p class="muted">Las claves se guardan sólo en este dispositivo. La de ChatGPT se saca en platform.openai.com (API keys) y ahí se le pone saldo; es aparte de la suscripción de ChatGPT.</p>
       <h2 style="font-size:22px;margin-top:22px">Lo que ha aprendido</h2>
       <p id="memN" class="muted"></p><div id="memV"></div>
+      <h3 style="font-size:18px;margin-top:16px">Lo que le ha enseñado Gaby</h3>
+      <p class="muted">Sale de los cambios que pide y de sus opiniones. La IA lo lee antes de cada molde nuevo. Si algo ya no va, quítalo.</p>
+      <ul id="lecL" class="reglas"></ul>
       <h2 style="font-size:22px;margin-top:22px">El cerebro de colores</h2>
       <p class="muted">Cada vez que corriges el color de una pieza, la app aprende cómo se ve ese fieltro en tus fotos. Mientras más moldes hagas, mejor atina.</p>
       <p><b id="cbN">0</b> colores aprendidos.</p>
@@ -337,6 +389,8 @@ details.more{margin-top:14px}details.more summary{cursor:pointer;font-weight:700
 <script src="motor.js"></script>
 <script src="dibujo.js"></script>
 <script src="vectorial.js"></script>
+<script src="cambios.js"></script>
+<script src="dictado.js"></script>
 <script src="capas.js"></script>
 <script src="gorro.js"></script>
 <script src="referencias.js"></script>
@@ -383,7 +437,7 @@ for(const k in DEF)if(set[k]==null)set[k]=DEF[k];
 const saveSet=()=>{LS.set('set',set)};
 
 /* ---------- Navegación ---------- */
-function show(v,listo=false){if(v==='molde'&&st.pcs.length){setTimeout(()=>{const C=checks();if(st.rev)C.push(st.rev.sig===sig()?st.rev.ai:{ok:'warn',t:'Revisión con IA',d:'Cambiaste piezas; se vuelve a revisar al descargar.'});renderRev(C)},0)}for(const b of document.querySelectorAll('#steps button'))b.setAttribute('aria-current',b.dataset.v===v);for(const s of document.querySelectorAll('section.view'))s.hidden=s.id!=='v-'+v;if(v==='molde'&&!listo)buildMolde();window.scrollTo(0,0)}
+function show(v,listo=false){if(v==='molde'&&st.pcs.length){setTimeout(()=>{const C=checks();if(st.rev)C.push(st.rev.sig===sig()?st.rev.ai:{ok:'warn',t:'Revisión con IA',d:'Cambiaste piezas; se vuelve a revisar al descargar.'});renderRev(C)},0)}for(const b of document.querySelectorAll('#steps button'))b.setAttribute('aria-current',b.dataset.v===v);for(const s of document.querySelectorAll('section.view'))s.hidden=s.id!=='v-'+v;if(v==='molde'&&!listo)buildMolde();if(v==='molde')mesaUI();window.scrollTo(0,0)}
 $('#steps').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if((b.dataset.v==='piezas'||b.dataset.v==='molde')&&!st.pcs.length){toast('Primero sube una foto');return}show(b.dataset.v)});
 
 /* ---------- Paso 1: foto ---------- */
@@ -533,7 +587,7 @@ async function crearConPlantilla(soloLocal=false){
 function colorMedido(m,W,H,rgba){const c=[[],[],[]],paso=Math.max(1,Math.floor(m.F.length/4000));for(let i=0;i<m.F.length;i+=paso)if(m.F[i]){const j=((((i/m.w)|0)+m.y)*W+i%m.w+m.x)*4;for(let k=0;k<3;k++)c[k].push(rgba[j+k])}if(!c[0].length)return'Blanco';return nameColor(lab(...c.map(a=>a.sort((x,y)=>x-y)[a.length>>1])))}
 async function conMotor(conIA){
   busy('Cargando el recortador de siluetas (la primera vez tarda)…');await tick();const ses=await samLoad();
-  const fx=fixes.slice(-20).map(f=>`"${f.de}" -> "${f.a}"`).join('; ');
+  const fx=aprendido();
   const M=new Motor({img:st.img,ses,aviso:busy,pedir:async(t,b)=>{const r=await aiJSON(t,b);(st.diario=st.diario||[]).push({paso:st.diario.length+1,que:(t.match(/Cada imagen es UN ojo|nuestro REDIBUJO|revisora final|Cada imagen es un acercamiento|Ya tenemos esta lista|lista de TODAS|etiquetas/)||['otro'])[0],r});return r},colores:[...new Set(pal().map(p=>p.n))],ejemplos:examples(),correcciones:fx,nombre:$('#mNom').dataset.sugerencia===$('#mNom').value?'':$('#mNom').value.trim(),colorDe:hexOf,silutas:st.silutas,banco:conIA?Banco:null});
   window.__motor=M;let r;
   try{
@@ -566,7 +620,7 @@ async function aiImagen(prompt,blob){const p=provider();if(!p)throw{code:'no_ai'
 async function imgDe(b){const im=new Image();im.src=URL.createObjectURL(b);await im.decode();return im}
 // Claude no genera imágenes: calca cada pieza completa con curvas (vectorial.js)
 async function conVectorial(){
-  const fx=fixes.slice(-20).map(f=>`"${f.de}" -> "${f.a}"`).join('; '),foto=st.img;
+  const fx=aprendido(),foto=st.img;
   const V=new Vectorial({img:foto,aviso:busy,pedir:async(t,b)=>{const r=await aiJSON(t,b,null,n=>busy('Claude está dibujando… '+n.toLocaleString('es-MX')+' letras'));(st.diario=st.diario||[]).push({paso:st.diario.length+1,que:'vectorial',r});return r},colores:[...new Set(pal().map(p=>p.n))],ejemplos:examples(),correcciones:fx,nombre:$('#mNom').dataset.sugerencia===$('#mNom').value?'':$('#mNom').value.trim()});
   window.__vectorial=V;const r=await V.correr();if(!r.piezas.length)throw new Error('Sin piezas');
   {const g=V.dibujo(V.lienzo(0,0,V.W,V.H,2000)),c=$('#dibujoC');c.width=g.canvas.width;c.height=g.canvas.height;c.getContext('2d').drawImage(g.canvas,0,0);st.refsUsadas=[]}
@@ -577,9 +631,9 @@ async function conDibujo(){
   if(!linea&&await esDibujo())linea=foto;
   if(!linea&&provider()==='anthropic')return conVectorial();
   if(!linea){busy('1 · Redibujando la figura a línea, con fondo blanco…');const c=document.createElement('canvas'),k=Math.min(1,1600/Math.max(foto.naturalWidth,foto.naturalHeight));c.width=Math.round(foto.naturalWidth*k);c.height=Math.round(foto.naturalHeight*k);c.getContext('2d').drawImage(foto,0,0,c.width,c.height);
-    linea=await imgDe(await aiImagen(PROMPT_REDIBUJO,await new Promise(r=>c.toBlob(r,'image/jpeg',.9))));st.lineaImg=linea}
-  const fx=fixes.slice(-20).map(f=>`"${f.de}" -> "${f.a}"`).join('; ');
-  const D=new Dibujo({linea,foto:linea===foto?null:foto,aviso:busy,imagen:provider()!=='anthropic'&&(provider()==='gemini'||ai.key)?(t,b)=>aiImagen(t,b):null,pedir:async(t,b)=>{const r=await aiJSON(t,b);(st.diario=st.diario||[]).push({paso:st.diario.length+1,que:'dibujo',r});return r},colores:[...new Set(pal().map(p=>p.n))],ejemplos:examples(),correcciones:fx,nombre:$('#mNom').dataset.sugerencia===$('#mNom').value?'':$('#mNom').value.trim()});
+    linea=await imgDe(await aiImagen(PROMPT_REDIBUJO+aprendido(['dibujo'],' El taller ha pedido en dibujos anteriores:'),await new Promise(r=>c.toBlob(r,'image/jpeg',.9))));st.lineaImg=linea}
+  const fx=aprendido(['piezas','nombres','tapado']);
+  const D=new Dibujo({tapado:aprendido(['tapado'],'Lo que Gaby ha enseñado sobre lo tapado (cúmplelo cuando aplique):'),linea,foto:linea===foto?null:foto,aviso:busy,imagen:provider()!=='anthropic'&&(provider()==='gemini'||ai.key)?(t,b)=>aiImagen(t,b):null,pedir:async(t,b)=>{const r=await aiJSON(t,b);(st.diario=st.diario||[]).push({paso:st.diario.length+1,que:'dibujo',r});return r},colores:[...new Set(pal().map(p=>p.n))],ejemplos:examples(),correcciones:fx,nombre:$('#mNom').dataset.sugerencia===$('#mNom').value?'':$('#mNom').value.trim()});
   window.__dibujo=D;const r=await D.correr();if(!r.piezas.length)throw new Error('Sin piezas');
   {const c=$('#dibujoC');c.width=D.W;c.height=D.H;c.getContext('2d').drawImage(D.lienzoLinea,0,0);st.refsUsadas=[]}
   const im=new Image();im.src=D.lienzoLinea.toDataURL('image/png');await im.decode();st.foto0=foto;st.img=im;st.lienzo=null;
@@ -593,7 +647,7 @@ function cargarMotor(r){
   r.piezas.forEach((p,i)=>{const q=st.pcs[i];q.duda=p.duda;q.aiName=q.name;q.aiQty=q.qty;q.aiColor=q.color});
 }
 async function crear(){
-  $('#sinMolde').hidden=true;$('#dibujoD').hidden=$('#gusto').hidden=true;if(!st.img)return toast('Primero sube la foto');
+  $('#sinMolde').hidden=true;$('#dibujoD').hidden=true;nuevaMesa();if(!st.img)return toast('Primero sube la foto');
   if(st.foto0){st.img=st.foto0;st.foto0=null}
   const sel=$('#familia').value;st.fbMotor=null;st.motor=null;
   if(!['auto','libre'].includes(sel)||(!provider()&&await esDibujo()))return crearConPlantilla();
@@ -603,11 +657,11 @@ async function crear(){
 async function correrMotor(conIA){
   const bloqueo=await navigator.wakeLock?.request?.('screen').catch(()=>null);
   try{
-    st.diario=[];st.lectura=null;st.conIA=conIA;st.faltan=[];st.pendientes=[];st.sinRecortador=false;st.matEdit=false;st.insEdit=false;st.rev=null;$('#oMat').value='';$('#oIns').value='';$('#oAlto').value=$('#mAlto').value;
+    nuevaMesa();st.diario=[];st.lectura=null;st.conIA=conIA;st.faltan=[];st.pendientes=[];st.sinRecortador=false;st.matEdit=false;st.insEdit=false;st.rev=null;$('#oMat').value='';$('#oIns').value='';$('#oAlto').value=$('#mAlto').value;
     for(const [id,v] of [['#mNum','S-N'],['#mNom',(st.file?.name||'Figura').replace(/\.[^.]+$/,'')]]){const c=$(id);if(!c.value.trim()||c.dataset.sugerencia===c.value)c.value=c.dataset.sugerencia=v}
     if(conIA&&($('#metodo')?.value||'dibujo')==='dibujo'){gasto={ent:0,sal:0,n:0};try{try{await conDibujo()}catch(e){if(!['sin_saldo','bad_key'].includes(e&&e.code)||provider()!=='anthropic'||!ai.gkey)throw e;toast(aiErr(e)+' Sigo con la IA gratis.');claudeFuera=true;aiUI();await conDibujo()}}catch(e){if(e&&['cancelled','sin_saldo','bad_key'].includes(e.code))throw e;console.error(e);if(st.foto0){st.img=st.foto0;st.foto0=null}toast('No se pudo con el dibujo ('+(e&&e.message||aiErr(e))+'); se usa el método por foto.');await conMotor(conIA)}}else await conMotor(conIA);busy('Acomodando el molde a tamaño real…');await tick();refresh();buildMolde();
     const D=st.motor.dudas;st.rev={sig:sig(),ai:!conIA?{ok:'err',t:'Borrador sin IA',d:'Son las siluetas que se ven, sin nombre y sin completar lo tapado. Conecta la IA y vuelve a crear el molde.',faltan:[]}:D.length?{ok:'warn',t:'Revisión con IA, pieza por pieza',d:'Échale un ojo a: '+D.join(' · '),faltan:[]}:{ok:'ok',t:'Revisión con IA, pieza por pieza',d:'La IA comparó cada corte con la foto y no encontró errores ni faltantes.',faltan:[]}};
-    st.revC=[...checks(),st.rev.ai];if(conIA&&gasto.n)st.revC.push({ok:'ok',t:'Hecho con Claude',d:gastoTxt()});if(conIA&&st.refsUsadas?.length)st.revC.push({ok:'ok',t:'Moldes de referencia usados',d:st.refsUsadas.join(' · ')});$('#dibujoD').hidden=false;$('#gusto').hidden=!conIA;$('#gSi').disabled=false;$('#gSi').textContent='Me gustó, guardar en el banco';renderRev(st.revC);busy('');show('molde',true);
+    st.revC=[...checks(),st.rev.ai];if(conIA&&gasto.n)st.revC.push({ok:'ok',t:'Hecho con Claude',d:gastoTxt()});if(conIA&&st.refsUsadas?.length)st.revC.push({ok:'ok',t:'Moldes de referencia usados',d:st.refsUsadas.join(' · ')});$('#dibujoD').hidden=false;st.opinable=conIA;renderRev(st.revC);busy('');show('molde',true);
   }catch(e){console.error(e);busy('');if(st.foto0){st.img=st.foto0;st.foto0=null}const m=e&&e.code?aiErr(e):'No se pudo leer la foto ('+(e&&e.message||e)+').';$('#sinMolde').innerHTML='';$('#sinMolde').append('No salió el molde: '+m+' ');
     if(e&&e.code){if(['bad_key','no_ai','not_granted'].includes(e.code))$('#conectar').hidden=false;const b=document.createElement('button');b.textContent='Ver borrador sin IA';b.onclick=()=>correrMotor(false);$('#sinMolde').append(b)}$('#sinMolde').hidden=false;$('#sinMolde').scrollIntoView({block:'center'})}
   finally{bloqueo?.release?.()}
@@ -624,8 +678,8 @@ $('#bkUno').addEventListener('click',()=>{$('#bkForm').hidden=!$('#bkForm').hidd
 $('#bkForm').addEventListener('submit',async e=>{e.preventDefault();const t=$('#bkNom').value.trim(),mo=[...$('#bkMol').files];if(!t||!mo.length)return toast('Falta el nombre o la imagen del molde');const num=(t.match(/\d{2,5}/)||[''])[0];try{const m=await Banco.agrega({id:num||t.toLowerCase(),num,nombre:t.replace(/^[\s#]*\d{2,5}[\s.\-_]*/,'')||t,imagenes:[...[...$('#bkFot').files].map(blob=>({blob,tipo:'foto'})),...mo.map(blob=>({blob,tipo:'molde'}))]});if(!m)return toast('No se pudo leer esa imagen');e.target.reset();toast('Guardado en el banco')}catch(x){toast('No se pudo guardar: '+x.message)}bancoUI()});
 $('#bkExp').addEventListener('click',async()=>{busy('Preparando el archivo…');try{await save('banco de moldes gabys.json',await Banco.exporta())}finally{busy('')}});
 $('#bkImp').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;busy('Cargando el banco…');try{const n=await Banco.importa(await f.text());toast(`${n} modelos cargados`)}catch(x){toast('No se pudo cargar: '+x.message)}busy('');bancoUI()});
-$('#gSi').addEventListener('click',async()=>{if(!STRIP||!st.pcs.length)return;const b=$('#gSi');b.disabled=true;try{rememberModel();const num=$('#mNum').value.trim(),nom=$('#mNom').value.trim(),im=st.foto0||st.img,c=document.createElement('canvas'),k=Math.min(1,1200/Math.max(im.naturalWidth,im.naturalHeight));c.width=im.naturalWidth*k;c.height=im.naturalHeight*k;c.getContext('2d').drawImage(im,0,0,c.width,c.height);const foto=await new Promise(r=>c.toBlob(r,'image/jpeg',.88));
-  navigator.storage?.persist?.();await Banco.agrega({id:num&&num!=='S-N'?num:nom.toLowerCase(),num:num==='S-N'?'':num,nombre:nom,propio:true,imagenes:[{blob:foto,tipo:'foto'},{blob:(await pngOf(STRIP)).b,tipo:'molde'}],piezas:st.pcs.map(p=>[p.name,qtyTxt(p.qty),String(p.color||'').toLowerCase(),p.nota].filter(Boolean).join(' ')).join('; ')});b.textContent='Guardado en el banco';toast('Guardado: servirá de ejemplo para las figuras parecidas')}catch(x){b.disabled=false;toast('No se pudo guardar: '+x.message)}});
+async function guardaEnBanco(){if(!STRIP||!st.pcs.length)return false;try{rememberModel();const num=$('#mNum').value.trim(),nom=$('#mNom').value.trim(),im=st.foto0||st.img,c=document.createElement('canvas'),k=Math.min(1,1200/Math.max(im.naturalWidth,im.naturalHeight));c.width=im.naturalWidth*k;c.height=im.naturalHeight*k;c.getContext('2d').drawImage(im,0,0,c.width,c.height);const foto=await new Promise(r=>c.toBlob(r,'image/jpeg',.88));
+  navigator.storage?.persist?.();await Banco.agrega({id:num&&num!=='S-N'?num:nom.toLowerCase(),num:num==='S-N'?'':num,nombre:nom,propio:true,imagenes:[{blob:foto,tipo:'foto'},{blob:(await pngOf(STRIP)).b,tipo:'molde'}],piezas:st.pcs.map(p=>[p.name,qtyTxt(p.qty),String(p.color||'').toLowerCase(),p.nota].filter(Boolean).join(' ')).join('; ')});return true}catch(x){toast('No se pudo guardar en el banco: '+x.message);return false}}
 $('#dibujoB').addEventListener('click',()=>$('#dibujoC').toBlob(b=>save(fname(' dibujo a linea.png'),b)));
 async function revisarYCompletar(){
   busy(st.conIA?'7 de 7 · Comparando la foto y los cortes con IA…':'7 de 7 · Revisando el borrador en este dispositivo…');
@@ -663,6 +717,7 @@ async function revisarYCompletar(){
 }
 $('#otraRevision').onclick=async()=>{
   if(!STRIP||!st.pcs.length)return;
+  {const b=$('#otraRevision'),t=b.textContent;if((st.charla||[]).some(o=>o.hecho)&&!b.dataset.ok){b.dataset.ok=1;b.textContent='¿Seguro? Se pierden los cambios que pediste';return void setTimeout(()=>{delete b.dataset.ok;b.textContent=t},4000)}}
   if(st.plantilla==='motor'){if(!provider())show('foto');return crear()}
   st.conIA=true;
   try{
@@ -934,7 +989,7 @@ function geometry(){
       x0=Math.min(x0,x);y0=Math.min(y0,y);x1=Math.max(x1,x);y1=Math.max(y1,y);
     }
   }
-  st.fb=st.plantilla==='motor'&&st.fbMotor?st.fbMotor:[x0,y0,x1,y1];
+  st.fb=st.fbFija||(st.plantilla==='motor'&&st.fbMotor?st.fbMotor:[x0,y0,x1,y1]);
 }
 
 /* ---------- Vista de piezas ---------- */
@@ -972,7 +1027,7 @@ function merge(a,b){const A=st.pcs[a],B=st.pcs[b];if(!A||!B||A.dead||B.dead)retu
   }
   snap();const pix=st.lab;for(let i=0;i<pix.length;i++)if(pix[i]===b)pix[i]=a;B.dead=true;A.capas=null;A.guias=[];A.lineas=[];A.elipse=null;A.forma=null;st.rev=null;if(B.fondo&&!A.fondo){}stats(false);renumber();st.sel=a;refresh();toast('Piezas unidas')}
 $('#tVer').addEventListener('click',()=>{st.mode=st.mode==='foto'?'piezas':'foto';$('#tVer').textContent=st.mode==='foto'?'Ver colores':'Ver foto';draw()});
-$('#tUndo').addEventListener('click',()=>{const u=st.undo.pop();if(!u)return;st.lab=u.lab;st.pcs=u.pcs;st.sel=-1;refresh()});
+$('#tUndo').addEventListener('click',()=>deshaz());
 $('#tUnir').addEventListener('click',()=>{if(st.sel<0)return;st.joining=!st.joining;$('#tUnir').textContent=st.joining?'Ahora toca la otra pieza…':'Unir con otra pieza'});
 $('#tFondo').addEventListener('click',()=>{const p=st.pcs[st.sel];if(!p)return;snap();p.fondo=!p.fondo;renumber();refresh()});
 for(const [s,v] of [['#sK','#sKv'],['#sD','#sDv']])$(s).addEventListener('input',()=>{$(v).textContent=$(s).value});
@@ -1029,10 +1084,10 @@ const b64=b=>new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result);f
 function parseJSON(t){t=String(t||'');try{return JSON.parse(t)}catch(e){}const m=t.match(/```(?:json)?\s*([\s\S]*?)```/);if(m)try{return JSON.parse(m[1])}catch(e){}const a=t.indexOf('{'),b=t.lastIndexOf('}');if(a>=0&&b>a)try{return JSON.parse(t.slice(a,b+1))}catch(e){}throw{code:'invalid_json'}}
 // Claude con clave propia. Se lee en vivo (stream) para que una respuesta larga no se corte por tiempo
 const CPRECIO={'claude-opus-5-6':[4,20],'claude-sonnet-5-6':[2,10]};let gasto={ent:0,sal:0,n:0};
-async function claudeTexto(prompt,blobs,signal,onProg){
+async function claudeTexto(prompt,blobs,signal,onProg,esfuerzo){
   const content=[];for(const [i,b] of blobs.entries())content.push({type:'text',text:`Imagen ${i+1}:`},{type:'image',source:{type:'base64',media_type:b.type||'image/jpeg',data:(await b64(b)).split(',')[1]}});content.push({type:'text',text:prompt});
   const red=e=>{throw{code:e&&e.name==='AbortError'?'cancelled':'network'}};let r;
-  try{r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',signal,headers:{'Content-Type':'application/json','x-api-key':ai.ckey,'anthropic-version':'2026-10-21','anthropic-dangerous-direct-browser-access':'true'},body:JSON.stringify({model:ai.cmodel||'claude-opus-5-6',max_tokens:64000,stream:true,output_config:{effort:blobs.length?'high':'low'},messages:[{role:'user',content}]})})}catch(e){red(e)}
+  try{r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',signal,headers:{'Content-Type':'application/json','x-api-key':ai.ckey,'anthropic-version':'2026-10-21','anthropic-dangerous-direct-browser-access':'true'},body:JSON.stringify({model:ai.cmodel||'claude-opus-5-6',max_tokens:64000,stream:true,output_config:{effort:esfuerzo||(blobs.length?'high':'low')},messages:[{role:'user',content}]})})}catch(e){red(e)}
   if(!r.ok){const j=await r.json().catch(()=>({})),m=String((j.error&&j.error.message)||r.status);throw{code:/credit balance|billing/i.test(m)||r.status===402?'sin_saldo':r.status===401||r.status===403?'bad_key':r.status===429?'rate_limited':'openai',message:m}}
   const lee=r.body.getReader(),dec=new TextDecoder();let buf='',t='',fin='',u={};
   const evento=l=>{if(!l.startsWith('data:'))return;let j;try{j=JSON.parse(l.slice(5))}catch(e){return}
@@ -1040,8 +1095,8 @@ async function claudeTexto(prompt,blobs,signal,onProg){
   try{for(;;){const {done,value}=await lee.read();buf+=done?'\n':dec.decode(value,{stream:true});const ls=buf.split('\n');buf=ls.pop();ls.forEach(evento);if(done)break}}catch(e){if(e&&e.code)throw e;red(e)}
   finally{gasto.ent+=(u.input_tokens||0);gasto.sal+=(u.output_tokens||0);gasto.n++}
   if(fin==='refusal')throw{code:'openai',message:'Claude no quiso contestar esta foto'};if(fin==='max_tokens'||!fin)throw{code:'invalid_json'};return t}
-function gastoTxt(){const c=CPRECIO[ai.cmodel];return`${gasto.n} consultas a Claude`+(c?` · aprox. US$${((gasto.ent*c[0]+gasto.sal*c[1])/1e6).toFixed(2)}`:'')}
-async function aiJSON(prompt,blobs,signal,onProg){
+function gastoTxt(){const c=CPRECIO[ai.cmodel];return`${gasto.n} consulta${gasto.n>1?'s':''} a Claude`+(c?` · aprox. US$${((gasto.ent*c[0]+gasto.sal*c[1])/1e6).toFixed(2)}`:'')}
+async function aiJSON(prompt,blobs,signal,onProg,esfuerzo){
   const p=provider();if(!p)throw{code:'no_ai'};
   if(typeof AbortSignal.timeout==='function'){
     const limite=AbortSignal.timeout(p==='anthropic'?900000:300000);
@@ -1049,7 +1104,7 @@ async function aiJSON(prompt,blobs,signal,onProg){
     else if(AbortSignal.any)signal=AbortSignal.any([signal,limite]);
   }
   if(p==='claude')return sample.json(prompt,{images:blobs,signal,modelTier:'complex',cache:false,onText:({text})=>onProg&&onProg(text.length)});
-  if(p==='anthropic')return parseJSON(await claudeTexto(prompt,blobs,signal,onProg));
+  if(p==='anthropic')return parseJSON(await claudeTexto(prompt,blobs,signal,onProg,esfuerzo));
   if(p==='gemini'){const parts=[{text:prompt}];for(const b of blobs)parts.push({inline_data:{mime_type:'image/jpeg',data:(await b64(b)).split(',')[1]}});let r;
     try{r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(ai.gmodel||'gemini-flash-latest')}:generateContent`,{method:'POST',signal,headers:{'Content-Type':'application/json','x-goog-api-key':ai.gkey},body:JSON.stringify({contents:[{role:'user',parts}],generationConfig:{responseMimeType:'application/json',temperature:.2,maxOutputTokens:40000}})})}
     catch(e){if(e&&e.name==='AbortError')throw{code:'cancelled'};throw{code:'network'}}
@@ -1076,7 +1131,7 @@ async function overlayBlob(final=false){const {W,H}=st,c=document.createElement(
 async function photoBlob(){const c=document.createElement('canvas'),s=Math.min(1,1100/Math.max(st.img.naturalWidth,st.img.naturalHeight));c.width=st.img.naturalWidth*s;c.height=st.img.naturalHeight*s;c.getContext('2d').drawImage(st.img,0,0,c.width,c.height);return blobOf(c)}
 
 /* ---------- Memoria: aprende de cada molde terminado ---------- */
-let biblio=LS.get('biblio',[]),fixes=LS.get('fixes',[]);
+let biblio=LS.get('biblio',[]),fixes=LS.get('fixes',[]),lecciones=LS.get('lecciones',[]),opiniones=LS.get('opiniones',[]);
 function feats(){const v=st.pcs.filter(p=>!p.dead&&!p.fondo),tot=v.reduce((s,p)=>s+p.area,0)||1,[x0,y0,x1,y1]=st.fb,fw=Math.max(1,x1-x0),fh=Math.max(1,y1-y0);
   for(const p of v)p.f=[p.area/tot,(p.x1-p.x0+1)/(p.y1-p.y0+1),(p.lx-x0)/fw,(p.ly-y0)/fh];return v}
 function huella(p){
@@ -1124,7 +1179,14 @@ function rememberModel(){const v=feats();if(!v.length)return;const num=$('#mNum'
   LS.set('biblio',biblio);LS.set('fixes',fixes);memUI()}
 function examples(){const nom=$('#mNom').value.toLowerCase().split(/\W+/).filter(w=>w.length>3);const sc=m=>nom.filter(w=>(m.nom||'').toLowerCase().includes(w)).length;
   return biblio.map((m,i)=>({m,s:sc(m)+i/1000})).sort((a,b)=>b.s-a.s).slice(0,3).map(({m})=>`#${m.num} ${m.nom}: `+m.piezas.slice(0,35).map(p=>[p.name,qtyTxt(p.qty),p.color.toLowerCase(),p.nota].filter(Boolean).join(' ')).join('; ')).join('\n')}
-function memUI(){const el=$('#memV');if(!el)return;const h=biblio.filter(m=>m.ai);const pct=m=>Math.round(100*m.ai.ok/m.ai.tot);
+// correcciones de nombres y lo que Gaby ha enseñado, para los pedidos a la IA; vacío si todavía no hay nada
+function aprendido(etapas=null,titulo=''){const t=Aprende.texto(Aprende.elige(lecciones,$('#mNom').value,etapas));if(titulo)return t?titulo+'\n'+t:'';
+  return fixes.slice(-20).map(f=>`"${f.de}" -> "${f.a}"`).join('; ')+(t?'\nLo que Gaby ha enseñado en otros moldes (cúmplelo desde el principio cuando aplique a esta figura; no inventes piezas que no estén en la foto):\n'+t:'')}
+function leccionesUI(){const el=$('#lecL');el.textContent='';if(!lecciones.length){const p=document.createElement('li');p.textContent='Todavía nada. Aparecerá cuando pida cambios u opine sobre un molde.';return el.append(p)}
+  for(const x of [...lecciones].reverse())el.append(filaRegla(x,()=>leccionesUI()))}
+function filaRegla(x,luego){const li=document.createElement('li'),s=document.createElement('span'),b=document.createElement('button');s.textContent=x.t;b.textContent='Quitar';b.setAttribute('aria-label','Quitar: '+x.t);b.onclick=()=>{olvida([x.id]);luego(li)};li.append(s,b);return li}
+function olvida(ids){lecciones=lecciones.filter(x=>!ids.includes(x.id));LS.set('lecciones',lecciones);leccionesUI()}
+function memUI(){leccionesUI();const el=$('#memV');if(!el)return;const h=biblio.filter(m=>m.ai);const pct=m=>Math.round(100*m.ai.ok/m.ai.tot);
   $('#memN').textContent=`${biblio.length} moldes guardados · ${biblio.reduce((s,m)=>s+m.piezas.length,0)} piezas recordadas · ${fixes.length} correcciones de nombres`;
   el.innerHTML=h.length?h.slice(-12).map(m=>`<div class="bar"><span>#${esc(m.num)}</span><i style="width:${pct(m)}%"></i><b>${pct(m)}%</b></div>`).join(''):'<p class="muted">Aquí verás cómo va acertando la IA molde tras molde.</p>'}
 
@@ -1450,7 +1512,7 @@ async function recortarInventario(res){
 function cargarPiezas(lab,W,H,info,rgba){const N=W*H,n=info.length,pix=new Int32Array(N);for(let i=0;i<N;i++)pix[i]=lab[i]<0?n:lab[i];
   if(!rgba){const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');x.drawImage(st.img,0,0,W,H);rgba=x.getImageData(0,0,W,H).data}
   st.rgba=rgba;st.W=W;st.H=H;st.lab=pix;st.undo=[];st.sel=-1;st.dibujo=false;st.sam=true;
-  st.pcs=info.map((o,id)=>({id,dead:false,name:o.nombre,qty:o.cant||1,color:o.color||'',nota:o.nota||'',fondo:false,aparte:false,manualColor:true,encima:o.encima||[],forma:o.forma||null,completar:o.completar,capas:o.capas||null,guias:o.guias||[],lineas:o.lineas||[],rep:!!o.rep,elipse:o.elipse||null})).concat([{id:n,dead:false,name:'',qty:1,color:'',nota:'',fondo:true,fl:true,manualColor:true}]);
+  st.pcs=info.map((o,id)=>({id,dead:false,name:o.nombre,qty:o.cant||1,color:o.color||'',nota:o.nota||'',fondo:false,aparte:false,manualColor:true,encima:o.encima||[],forma:o.forma||null,completar:o.completar,capas:o.capas||null,guias:o.guias||[],lineas:o.lineas||[],rep:!!o.rep,elipse:o.elipse||null,copias:o.copias||null,cc:o.cc||null,gemelas:o.gemelas||null})).concat([{id:n,dead:false,name:'',qty:1,color:'',nota:'',fondo:true,fl:true,manualColor:true}]);
   stats(false);st.labOrig=st.lab.slice();renumber();geometry();refresh()}
 
 /* ---------- Construcción del molde: tira de plotter de 60 cm ---------- */
@@ -1778,11 +1840,106 @@ function buildMolde(){
   compararConFoto();
   $('#pages').innerHTML=`<div class="strip"><div class="pg">${toSVG(STRIP)}</div><div class="pgcap">Tira para plotter · 60 × ${(STRIP.h/10).toFixed(1)} cm</div></div>`+(PAGES.length?`<div class="tiles">${PAGES.map((p,i)=>`<div><div class="pg">${toSVG(p)}</div><div class="pgcap">Hoja ${i+1}/${PAGES.length} · ${esc(p.cap)}</div></div>`).join('')}</div>`:'');
   console.log('molde en',Math.round(performance.now()-t0),'ms');
+  marcaMolde();
 }
 for(const s of ['#oSal','#oAco','#oAlto','#oTexto','#oLinea'])$(s).addEventListener('change',buildMolde);
 $('#oMat').addEventListener('input',()=>{st.matEdit=true});$('#oIns').addEventListener('input',()=>{st.insEdit=true});
 $('#oMat').addEventListener('change',buildMolde);$('#oIns').addEventListener('change',buildMolde);
 $('#oMatAuto').addEventListener('click',()=>{st.matEdit=false;buildMolde()});
+
+/* ---------- Pedir cambios sobre el molde ya hecho (cambios.js) ---------- */
+const vivas=()=>st.pcs.filter(p=>!p.dead&&!p.fondo&&!p.linea);
+function nuevaMesa(){st.charla=[];st.fbFija=null;st.elegida=null;st.opinion=null;st.opinable=false;$('#cmL').textContent='';$('#cmT').value='';$('#dibujoT').textContent='Dibujo a línea de la figura';opinaOtraVez(true);mesaUI()}
+function mesaUI(){const v=vivas();$('#cambiosP').hidden=!v.length||!v.every(p=>p.capas);$('#gusto').hidden=!st.opinable;$('#cmU').hidden=!st.undo.length;
+  const p=st.elegida!=null&&st.pcs[st.elegida];$('#cmPz').hidden=!p||p.dead;if(p)$('#cmPz b').textContent=p.name;marcaMolde()}
+// la pieza señalada se pinta encima del molde en pantalla; no sale en los archivos
+function marcaMolde(){const g=document.querySelector('#pages .strip .pg'),s=g&&g.querySelector('svg');if(!s)return;g.classList.toggle('toca',!$('#cambiosP').hidden);s.querySelectorAll('.marca').forEach(e=>e.remove());if(st.elegida==null||!STRIP)return;
+  for(const i of STRIP.items)if(i.corte&&i.pid===st.elegida){const e=document.createElementNS('http://www.w3.org/2000/svg','path');e.setAttribute('class','marca');e.setAttribute('d','M'+i.pts.map(q=>q.map(v=>v.toFixed(1)).join(' ')).join('L')+'Z');s.append(e)}}
+$('#pages').addEventListener('click',e=>{const s=e.target.closest('.strip svg');if(!s||$('#cambiosP').hidden)return;const r=s.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*STRIP.w,y=(e.clientY-r.top)/r.height*STRIP.h;
+  const dentro=P=>{let d=false;for(let i=0,j=P.length-1;i<P.length;j=i++)if((P[i][1]>y)!==(P[j][1]>y)&&x<(P[j][0]-P[i][0])*(y-P[i][1])/(P[j][1]-P[i][1])+P[i][0])d=!d;return d};
+  const c=STRIP.items.filter(i=>i.corte&&i.pid!=null&&dentro(i.pts)).sort((a,b)=>Math.abs(Cambios.area(a.pts))-Math.abs(Cambios.area(b.pts)))[0];
+  st.elegida=c&&c.pid!==st.elegida?c.pid:null;mesaUI();if(st.elegida!=null&&matchMedia('(max-width:860px)').matches)$('#cmPz').scrollIntoView({block:'center',behavior:'smooth'})});
+$('#cmPx').addEventListener('click',()=>{st.elegida=null;mesaUI()});
+
+// las piezas en su lugar con contorno, número y cuadrícula: lo que ve la IA para ubicarse
+function lamina(P,[x,y,w,h],lado){const V=Object.create(Vectorial.prototype);V.W=st.W;V.H=st.H;const g=V.lienzo(x,y,w,h,lado),k=g.k;g.drawImage(st.img,0,0,st.W,st.H);g.fillStyle='rgba(255,255,255,.35)';g.fillRect(x,y,w,h);g.lineJoin='round';
+  for(const p of P)for(const [i,q] of Cambios.cuerpos(p).entries()){g.setLineDash(i?[7/k,5/k]:[]);const c=V.camino(q);g.strokeStyle='rgba(0,0,0,.55)';g.lineWidth=3.4/k;g.stroke(c);g.strokeStyle=`hsl(${(p.num*137)%360} 100% 50%)`;g.lineWidth=2/k;g.stroke(c)}
+  g.setLineDash([]);V.regla(g,x,y,w,h);g.textAlign='center';g.textBaseline='middle';g.font=`800 ${14/k}px sans-serif`;for(const p of P){if(p.lx<x||p.ly<y||p.lx>x+w||p.ly>y+h)continue;const t=g.measureText(p.num).width+6/k;g.fillStyle='#000';g.fillRect(p.lx-t/2,p.ly-9/k,t,18/k);g.fillStyle='#fff';g.fillText(p.num,p.lx,p.ly)}return V.blob(g,.88)}
+async function fotoLimpia(){const im=st.lienzo||st.foto0||st.img,k=Math.min(1,1200/Math.max(im.naturalWidth,im.naturalHeight)),c=document.createElement('canvas');c.width=Math.round(im.naturalWidth*k);c.height=Math.round(im.naturalHeight*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);return blobOf(c)}
+// si Claude se quedó sin saldo y hay clave de Google, sigue con la gratis
+async function preguntaIA(...a){try{return await aiJSON(...a)}catch(e){if(!['sin_saldo','bad_key'].includes(e&&e.code)||provider()!=='anthropic'||!ai.gkey)throw e;toast(aiErr(e)+' Sigo con la IA gratis.');claudeFuera=true;aiUI();return aiJSON(...a)}}
+function dilo(o){const a=document.createElement('article'),p=(t,c)=>{if(!t)return;const e=document.createElement('p');if(c)e.className=c;e.textContent=t;a.append(e)};p(o.pedido,'yo');p(o.pregunta||o.respuesta);p(o.mal,'no');p(o.gasto,'muted');o.el=a;$('#cmL').querySelectorAll('canvas,.clave').forEach(e=>e.remove());$('#cmL').append(a);while($('#cmL').children.length>4)$('#cmL').firstChild.remove();return a}
+
+async function pideCambio(){const t=$('#cmT').value.trim();if(Dictado.ahora)await Dictado.ahora.para();const pedido=$('#cmT').value.trim()||t;if(!pedido){$('#cmT').focus();return toast('Escribe o dicta qué le cambio')}
+  if(!provider()){show('ajustes');return toast('Primero conecta la IA. Tu molde no se pierde.')}
+  const P=vivas().map(p=>({...p})),el=st.elegida!=null?P.find(p=>p.id===st.elegida):null,colores=[...new Set(pal().map(p=>p.n))],previo=st.charla.at(-1),dicho=previo&&previo.pregunta?`${previo.pedido}» (le preguntaste: «${previo.pregunta}») y contestó: «${pedido}`:pedido;
+  const b=$('#cmB');b.disabled=true;busy('Haciendo el cambio…');gasto={ent:0,sal:0,n:0};
+  try{const im=[await fotoLimpia(),await lamina(P,[0,0,st.W,st.H],1500)];
+    if(el){const m=Cambios.mascara(el.capas),l=Math.max(m.w,m.h)*1.5+40,x=m.x+m.w/2-l/2,y=m.y+m.h/2-l/2;im.push(await lamina(P,[x,y,l,l],1000))}
+    const q=Cambios.pide({P,W:st.W,H:st.H,pxcm:10/mmPerPx(),pedido:dicho,antes:st.charla.filter(o=>o.hecho).map(o=>o.pedido).slice(-6),elegida:el,colores,nombre:$('#mNom').dataset.sugerencia===$('#mNom').value?'':$('#mNom').value.trim(),alto:+$('#oAlto').value||+$('#mAlto').value||40});
+    let r;for(let i=0;;i++){try{r=await preguntaIA(q,im,null,n=>busy('Haciendo el cambio…'),'medium');if(!Cambios.sirve(r))throw{code:'invalid_json'};break}catch(e){if(i||!e||e.code!=='invalid_json')throw e}}
+    (st.diario=st.diario||[]).push({paso:st.diario.length+1,que:'cambio: '+pedido,r});
+    const o={pedido,respuesta:String(r.respuesta||'').slice(0,400),pregunta:String(r.pregunta||'').slice(0,300),mal:'',gasto:gasto.n?gastoTxt():''};
+    const z=Cambios.aplica(P,r,{colores,tol:Math.max(3,Math.max(st.W,st.H)*.0035)}),alto=+r.altura_cm>=3&&+r.altura_cm<=300&&+r.altura_cm!==+$('#oAlto').value?+r.altura_cm:0;
+    if(z.fallos.length)o.mal='No salió: '+z.fallos.join('; ')+'. Dímelo de otra forma.';
+    if(z.tocadas.length||alto){o.pregunta='';o.hecho=true;ponCambio(z,alto,o,r)}
+    else{if(o.mal)o.respuesta='';else if(!o.pregunta&&!o.respuesta)o.mal='No entendí qué cambiar. Dímelo de otra forma.';dilo(o)}
+    st.charla.push(o);$('#cmT').value='';if(!o.pregunta)st.elegida=null;mesaUI();busy('');(o.el||$('#cmL')).scrollIntoView({block:'nearest',behavior:'smooth'});
+  }catch(e){console.error(e);toast(e&&e.code?aiErr(e):'No se pudo hacer el cambio. El molde quedó como estaba.')}
+  finally{busy('');b.disabled=false}}
+function ponCambio(z,alto,o,r){
+  const foto={lab:st.lab.slice(),pcs:JSON.parse(JSON.stringify(st.pcs)),rev:st.rev,alto:$('#oAlto').value,cambio:o},viejas=st.undo,rev=st.rev;
+  st.fbFija=st.fb;// la escala no se mueve aunque una pieza crezca
+  if(z.tocadas.length){const nuevos=new Set(z.tocadas.map(t=>t.num));cargarCapas(st.W,st.H,z.piezas.map(p=>({nombre:nuevos.has(p.num)?fixText(p.name):p.name,cant:p.qty,color:p.color,nota:p.nota,capas:p.capas,guias:p.guias,lineas:p.lineas,completar:p.completar,rep:p.rep,copias:p.copias,cc:p.cc,gemelas:p.gemelas})));
+    z.piezas.forEach((p,i)=>{const q=st.pcs[i];for(const k of ['duda','aiName','aiQty','aiColor','aparte'])if(p[k]!=null)q[k]=p[k];const t=z.tocadas.find(t=>t.num===p.num);if(t)t.id=i})}
+  st.undo=[...viejas.slice(-19),foto];if(alto)$('#oAlto').value=$('#mAlto').value=alto;
+  // la revisión contra la foto se conserva; se anota lo que Gaby cambió después
+  if(rev&&rev.ai){const base=rev.ai.base||rev.ai.d,cam=[...(rev.ai.cam||[]),...z.tocadas.map(t=>t.nombre)];st.rev={sig:sig(),ai:{...rev.ai,base,cam,d:base+(cam.length?' Después cambiaste: '+[...new Set(cam)].join(', ')+'.':'')}}}
+  if(r.regla&&typeof r.regla==='string'){const n=lecciones.length,x=Aprende.agrega(lecciones,{t:r.regla,...deEste()});if(x&&lecciones.length>n)o.leccion=x.id;LS.set('lecciones',lecciones);leccionesUI()}
+  $('#dibujoT').textContent='Dibujo a línea de la figura (antes de tus cambios)';refresh();buildMolde();pintaRev();
+  const a=dilo(o),g=z.tocadas.filter(t=>t.geo);if(g.length){const c=antesDespues(g);if(c){const k=document.createElement('p');k.className='clave';k.innerHTML='<span><i class="a"></i>Antes</span><span><i></i>Ahora</span>';a.append(c,k)}}
+  const t=z.tocadas.find(t=>t.id!=null);if(t){$('#listaVista').value=t.id;$('#listaVista').onchange?.()}}
+const deEste=()=>({num:$('#mNum').value.trim(),nom:$('#mNom').value.trim(),fecha:new Date().toLocaleDateString('es-MX')});
+// las piezas tocadas, antes (punteado) y ahora (rosa), sobre las demás en gris
+function antesDespues(T){const V=Vectorial.prototype,l=T.flatMap(t=>[t.antes,t.id!=null&&!t.fuera?st.pcs[t.id].capas:null]).filter(Boolean);if(!l.length)return null;const m=l.map(c=>Cambios.mascara(c)),[x,y,w,h]=Masc.marco(...m),mg=Math.max(w,h)*.18+12,L=[x-mg,y-mg,w+2*mg,h+2*mg];
+  const c=document.createElement('canvas'),k=Math.min(900/L[2],620/L[3]);c.width=Math.round(L[2]*k);c.height=Math.round(L[3]*k);c.setAttribute('role','img');c.setAttribute('aria-label','Antes y ahora: '+T.map(t=>t.nombre).join(', '));c.style.maxHeight='300px';c.style.objectFit='contain';const g=c.getContext('2d');g.scale(k,k);g.translate(-L[0],-L[1]);g.lineJoin='round';
+  g.strokeStyle='#d5d0d6';g.lineWidth=1.6/k;for(const p of vivas())g.stroke(V.camino(p.capas));
+  g.strokeStyle='#8d8d8d';g.lineWidth=3/k;g.setLineDash([9/k,7/k]);for(const t of T)if(t.antes)g.stroke(V.camino(t.antes));g.setLineDash([]);
+  g.strokeStyle='#d1188b';g.lineWidth=3.6/k;for(const t of T)if(t.id!=null&&!t.fuera)g.stroke(V.camino(st.pcs[t.id].capas));return c}
+function pintaRev(){const C=checks();C.push(st.rev&&st.rev.sig===sig()?st.rev.ai:{ok:'warn',t:'Revisión con IA',d:'Cambiaste piezas; se vuelve a revisar al descargar.'});renderRev(C)}
+// regresa el molde a como estaba antes del último cambio (pedido a la IA o hecho a mano en «Corregir piezas»)
+function deshaz(){const u=st.undo.pop();if(!u)return;st.lab=u.lab;st.pcs=u.pcs;st.sel=-1;st.elegida=null;if(u.cambio){st.rev=u.rev;$('#oAlto').value=$('#mAlto').value=u.alto;u.cambio.hecho=false;if(u.cambio.leccion)olvida([u.cambio.leccion]);const a=u.cambio.el;if(a){a.classList.add('fuera');a.querySelectorAll('canvas,.clave').forEach(e=>e.remove());const p=document.createElement('p');p.className='muted';p.textContent='Deshecho';a.append(p)}}
+  refresh();if(!$('#v-molde').hidden){buildMolde();pintaRev()}mesaUI();toast('Listo, quedó como antes')}
+$('#cmB').addEventListener('click',pideCambio);$('#cmU').addEventListener('click',()=>deshaz());
+
+/* ---------- Dictar: si el navegador no trae dictado, la voz se pasa a texto con Gemini o ChatGPT ---------- */
+async function oye(wav){const que='Escribe exactamente lo que dice esta grabación, en español de México, con puntuación. Es una persona de un taller de moldes de fieltro. Sólo el texto; si no se oye nada, deja la respuesta vacía.';
+  if(ai.gkey){const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(ai.gmodel||'gemini-flash-latest')}:generateContent`,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':ai.gkey},body:JSON.stringify({contents:[{role:'user',parts:[{text:que},{inline_data:{mime_type:'audio/wav',data:(await b64(wav)).split(',')[1]}}]}],generationConfig:{temperature:0}})});if(!r.ok)throw new Error('voz '+r.status);const j=await r.json();return(j.candidates?.[0]?.content?.parts||[]).map(x=>x.text||'').join('').trim()}
+  const f=new FormData();f.append('model','gpt-4o-mini-transcribe');f.append('language','es');f.append('file',wav,'voz.wav');const r=await fetch('https://api.openai.com/v1/audio/transcriptions',{method:'POST',headers:{Authorization:'Bearer '+ai.key},body:f});if(!r.ok)throw new Error('voz '+r.status);return String((await r.json()).text||'').trim()}
+for(const [b,c] of [['#cmV','#cmT'],['#gV','#gT']])$(b).addEventListener('click',()=>Dictado.toca($(b),$(c),{transcribe:ai.gkey||ai.key?oye:null,aviso:toast}));
+
+/* ---------- ¿Cómo quedó? La opinión se convierte en reglas para los próximos moldes ---------- */
+$('#gFal .fallas').innerHTML=['Faltaron piezas','Sobraron piezas','Formas chuecas','Tamaños mal','Lo tapado quedó mal','Nombres mal','Colores o cantidades mal'].map(t=>`<label><input type="checkbox" value="${t}"><span>${t}</span></label>`).join('');
+const voto=()=>document.querySelector('[name=voto]:checked')?.value||'';
+document.querySelectorAll('[name=voto]').forEach(e=>e.addEventListener('change',()=>{const bien=voto()==='bien';$('#gMas').hidden=false;$('#gFal').hidden=bien;$('#gTl').textContent=bien?'¿Qué fue lo que más te gustó? (opcional)':'¿Qué hay que hacer distinto la próxima vez?';$('#gT').placeholder=bien?'Las orejas quedaron completas y los nombres bien puestos':'Los cachetes van en círculo y la bufanda es una sola pieza'}));
+function opinaOtraVez(limpio){$('#gFin').hidden=true;$('#gForm').hidden=false;if(limpio){document.querySelectorAll('#gForm input').forEach(e=>e.checked=false);$('#gT').value='';$('#gMas').hidden=true}}
+$('#gSi').addEventListener('click',async()=>{if(Dictado.ahora)await Dictado.ahora.para();const v=voto(),texto=$('#gT').value.trim().slice(0,1500),fallas=v==='bien'?[]:[...document.querySelectorAll('#gFal input:checked')].map(e=>e.value);if(!v)return;
+  if(v!=='bien'&&!texto&&!fallas.length){$('#gT').focus();return toast('Dime qué falló, para no repetirlo')}
+  const b=$('#gSi');b.disabled=true;busy('Guardando tu opinión…');const este=deEste(),pedidos=(st.charla||[]).filter(o=>o.hecho).map(o=>o.pedido);
+  // si cambia de opinión sobre este mismo molde, la nueva sustituye a la anterior
+  if(st.opinion){olvida(st.opinion.reglas);opiniones=opiniones.filter(o=>o.id!==st.opinion.id)}
+  const op={id:Date.now().toString(36),...este,voto:v,fallas,texto,pedidos,reglas:[]};let banco=false,sinIA=false;
+  try{if(v==='bien')banco=await guardaEnBanco();
+    if(texto||fallas.length||pedidos.length){let r=null;if(provider())try{r=await preguntaIA(Aprende.pide({voto:v,texto,fallas,nombre:este.nom,reglas:lecciones,pedidos}),[])}catch(e){console.error(e)}
+      if(r&&Array.isArray(r.reglas)){for(const x of r.reglas.slice(0,4)){if(!x||typeof x.t!=='string')continue;const n=lecciones.length,y=Aprende.agrega(lecciones,{...x,...este});if(!y)continue;if(lecciones.length>n)op.reglas.push(y.id);const fuera=(Array.isArray(x.reemplaza)?x.reemplaza:[]).filter(i=>i!==y.id&&!op.reglas.includes(i));if(fuera.length)lecciones=lecciones.filter(z=>!fuera.includes(z.id))}}
+      else{sinIA=true;const t=[fallas.join(', '),texto].filter(Boolean).join('. ');const n=lecciones.length,y=t&&Aprende.agrega(lecciones,{t,gusto:v==='bien',...este});if(y&&lecciones.length>n)op.reglas.push(y.id)}}
+    LS.set('lecciones',lecciones);leccionesUI();opiniones=[...opiniones,op].slice(-100);LS.set('opiniones',opiniones);st.opinion=op;
+    const f=$('#gFin'),p=t=>{const e=document.createElement('p');e.textContent=t;f.append(e)};f.textContent='';p(v==='bien'?(banco?'Qué bueno. Guardé el molde en el banco como ejemplo para figuras parecidas.':'Qué bueno. Tu opinión quedó guardada.'):'Gracias, ya lo anoté.');
+    const L=lecciones.filter(x=>op.reglas.includes(x.id));if(L.length){p('Para los próximos moldes voy a tomar en cuenta:');const u=document.createElement('ul');u.className='reglas';for(const x of L)u.append(filaRegla(x,li=>li.remove()));f.append(u)}
+    if(sinIA&&L.length)p('La IA no contestó; lo guardé tal como lo dijiste.');
+    const fila=document.createElement('div');fila.className='row';if(v!=='bien'){const c=document.createElement('button');c.className='pri';c.textContent='Volver a crear con lo que dijiste';c.onclick=()=>{if(!$('#lineaIn').files[0])st.lineaImg=null;crear()};fila.append(c)}
+    const c=document.createElement('button');c.textContent='Cambiar mi opinión';c.onclick=()=>opinaOtraVez();fila.append(c);f.append(fila);$('#gForm').hidden=true;f.hidden=false;busy('');f.scrollIntoView({block:'nearest',behavior:'smooth'})
+  }finally{busy('');b.disabled=false}});
 
 /* ---------- Render SVG ---------- */
 let clipN=0;const F="Cutive,'American Typewriter','Courier New',serif";
@@ -1886,14 +2043,14 @@ $('#sLogo').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return
 $('#sLogoX').addEventListener('click',()=>{set.logo='';saveSet();logoUI()});
 function palUI(){$('#palV').innerHTML=pal().map(p=>`<span class="row" style="gap:4px;border:1px solid var(--line);border-radius:999px;padding:3px 10px 3px 4px;font-size:14px"><span class="sw" style="background:${esc(p.h)}"></span>${esc(p.n)}</span>`).join('');$('#cbN').textContent=learned.length}palUI();
 $('#nuevoB').addEventListener('click',()=>{const n=$('#nuevoC').value.trim();if(!n)return;extra.push([n,$('#nuevoH').value]);LS.set('extra',extra);$('#nuevoC').value='';palUI();toast('Color agregado: '+n)});
-$('#cbExp').addEventListener('click',()=>save('cerebro moldes gabys.json',new Blob([JSON.stringify({learned,extra,set,biblio,fixes},null,1)],{type:'application/json'})));
+$('#cbExp').addEventListener('click',()=>save('cerebro moldes gabys.json',new Blob([JSON.stringify({learned,extra,set,biblio,fixes,lecciones,opiniones},null,1)],{type:'application/json'})));
 $('#aProv').value=ai.prov;$('#gKey').value=ai.gkey;$('#gMod').value=ai.gmodel;$('#gKey').addEventListener('change',e=>{ai.gkey=e.target.value.trim();saveAi();aiUI()});$('#gMod').addEventListener('change',e=>{ai.gmodel=e.target.value.trim()||'gemini-flash-latest';saveAi()});$('#aKey').value=ai.key;$('#aMod').value=ai.model;$('#kKey').value=ai.ckey;$('#kMod').value=ai.cmodel;
 $('#kKey').addEventListener('change',e=>{ai.ckey=e.target.value.trim();claudeFuera=false;ai.prov=ai.ckey?'anthropic':ai.prov==='anthropic'?'auto':ai.prov;$('#aProv').value=ai.prov;saveAi();aiUI()});$('#kMod').addEventListener('change',e=>{ai.cmodel=e.target.value;saveAi()});
 $('#aProv').addEventListener('change',e=>{claudeFuera=false;ai.prov=e.target.value;saveAi();aiUI()});$('#aKey').addEventListener('change',e=>{ai.key=e.target.value.trim();saveAi();aiUI()});$('#aMod').addEventListener('change',e=>{ai.model=e.target.value.trim()||'gpt-5.6-terra';saveAi()});
 $('#aTest').addEventListener('click',async()=>{$('#aStat').textContent='Probando…';try{const r=await aiJSON('Responde SOLO este JSON: {"ok":true}',[]);$('#aStat').textContent=r&&r.ok?'Conectado: '+PROVN[provider()]:'Respondió raro, pero conecta'}catch(e){$('#aStat').textContent=aiErr(e)}});
 memUI();aiUI();
 if(biblio.length>=2){const med=a=>a.slice().sort((x,y)=>x-y)[a.length>>1];$('#sK').value=med(biblio.map(m=>m.K||10));$('#sD').value=med(biblio.map(m=>m.D||5));$('#sKv').textContent=$('#sK').value;$('#sDv').textContent=$('#sD').value}
-$('#cbImp').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;try{const j=JSON.parse(await f.text());if(Array.isArray(j.learned))learned=j.learned.filter(s=>s&&typeof s.n==='string'&&Array.isArray(s.lab));if(Array.isArray(j.biblio)){biblio=j.biblio;LS.set('biblio',biblio)}if(Array.isArray(j.fixes)){fixes=j.fixes;LS.set('fixes',fixes)}memUI();if(Array.isArray(j.extra))extra=j.extra.filter(x=>Array.isArray(x)&&typeof x[0]==='string'&&/^#[0-9a-f]{6}$/i.test(x[1]));if(j.set)for(const k in DEF)if(typeof j.set[k]==='string')set[k]=j.set[k];LS.set('cerebro',learned);LS.set('extra',extra);saveSet();palUI();logoUI();toast('Cerebro cargado')}catch(err){toast('Ese archivo no es un respaldo válido')}});
+$('#cbImp').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;try{const j=JSON.parse(await f.text());if(Array.isArray(j.learned))learned=j.learned.filter(s=>s&&typeof s.n==='string'&&Array.isArray(s.lab));if(Array.isArray(j.biblio)){biblio=j.biblio;LS.set('biblio',biblio)}if(Array.isArray(j.fixes)){fixes=j.fixes;LS.set('fixes',fixes)}Aprende.junta(lecciones,j.lecciones);LS.set('lecciones',lecciones);if(Array.isArray(j.opiniones)){const ya=new Set(opiniones.map(o=>o.id));opiniones=opiniones.concat(j.opiniones.filter(o=>o&&o.id&&!ya.has(o.id))).slice(-100);LS.set('opiniones',opiniones)}memUI();if(Array.isArray(j.extra))extra=j.extra.filter(x=>Array.isArray(x)&&typeof x[0]==='string'&&/^#[0-9a-f]{6}$/i.test(x[1]));if(j.set)for(const k in DEF)if(typeof j.set[k]==='string')set[k]=j.set[k];LS.set('cerebro',learned);LS.set('extra',extra);saveSet();palUI();logoUI();toast('Cerebro cargado')}catch(err){toast('Ese archivo no es un respaldo válido')}});
 $('#cbReset').addEventListener('click',()=>{if(!$('#cbReset').dataset.ok){$('#cbReset').dataset.ok=1;$('#cbReset').textContent='Toca otra vez para confirmar';setTimeout(()=>{delete $('#cbReset').dataset.ok;$('#cbReset').textContent='Olvidar lo aprendido'},3000);return}learned=[];LS.set('cerebro',learned);palUI();toast('Listo, empezamos de cero')});
 // piezas ya recortadas (por el recortador de siluetas): etiqueta por píxel + datos de cada pieza
 window.__cargarPiezas=(b64,W,H,info)=>{const bin=atob(b64),N=W*H,lab=new Int16Array(N);for(let i=0;i<N;i++){let v=bin.charCodeAt(2*i)|(bin.charCodeAt(2*i+1)<<8);if(v>=32768)v-=65536;lab[i]=v}cargarPiezas(lab,W,H,info)};

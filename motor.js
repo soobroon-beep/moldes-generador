@@ -448,7 +448,7 @@ Responde SOLO JSON con las que están MAL: {"malas":[{"n":3,"problema":"completa
     const sale=[];for(const l of g.values()){l.sort((a,b)=>(a.igual?1:0)-(b.igual?1:0)||(a.toca||0)-(b.toca||0)||b.lleno.n-a.lleno.n);
       // si una "igual" en realidad es de otro tamaño, va aparte
       const p=l[0],otras=[];let n=p.cant;for(const q of l.slice(1)){const r=q.lleno.n/p.lleno.n,vis=q.vis?q.vis.n/p.lleno.n:0;if(vis>1.3||(q.toca<.12&&(r<.62||r>1.6)))otras.push(q);else n+=q.cant}
-      p.total=n;p.cada=l.length-otras.length>1?l.length-otras.length:0;sale.push(p);for(const q of otras){q.total=q.cant;sale.push(q)}}
+      p.grupo=l.filter(q=>!otras.includes(q));p.gemelas=p.grupo.slice(1).map(q=>q.curvas);p.total=n;p.cada=l.length-otras.length>1?l.length-otras.length:0;sale.push(p);for(const q of otras){q.gemelas=[];q.grupo=[q];q.total=q.cant;sale.push(q)}}
     return this.P.filter(p=>sale.includes(p))}
   // marcas internas: dónde va cada pieza que queda encima, y los bordados
   // como en el taller: dentro de cada pieza va calcado todo lo que lleva encima (la base lleva la figura completa, la cara sus ojos, nariz y boca)
@@ -461,11 +461,12 @@ Responde SOLO JSON con las que están MAL: {"malas":[{"n":3,"problema":"completa
 
   async correr(){const {W,H}=this;await this.recortar();await this.buscarReferencias();await this.inventario();for(let v=1;v<=3;v++){let n=0;try{n=await this.faltantes(v)}catch(e){if(e&&['cancelled','bad_key','no_ai','not_granted'].includes(e.code))throw e;this.anota('filtro 3 sin respuesta: '+(e&&e.code||e))}if(!n&&!(this.pregunta||[]).length)break}
     await this.ojos();await this.completar();for(let v=0;v<2;v++)if(!await this.comparaDibujo())break;await this.revisar();return this.salida()}
-  salida(){const todas=this.P.filter(p=>p.curvas),finales=this.iguales(),capa=[];
+  salida(){const todas=this.P.filter(p=>p.curvas),finales=Cambios.ordena(this.iguales(),todas,p=>p.grupo||[p]),capa=[];
     for(const p of finales){const b=[...new Set(this.bord.filter(b=>b.sobre===p).map(b=>b.nombre.toLowerCase()))];
-      capa.push({nombre:p.nombre,figura:p.figura,color:p.color,cant:p.total,nota:p.nota||(b.length?'bordar '+b.join(', '):''),capas:p.curvas,...(z=>({guias:z.g,lineas:z.l}))(this.guias(p,todas)),duda:p.duda||''})}
+      capa.push({nombre:p.nombre,figura:p.figura,color:p.color,cant:p.total,nota:p.nota||(b.length?'bordar '+b.join(', '):''),capas:p.curvas,...(z=>({guias:z.g,lineas:z.l}))(this.guias(p,todas)),duda:p.duda||'',gemelas:p.gemelas||[]})}
     // si algo sigue por fuera de la foto, se agranda el lienzo para que quepa
-    let a=0,b=0,c=this.W,d=this.H;for(const p of capa)for(const L of p.capas)for(const [x,y] of L){a=Math.min(a,x);b=Math.min(b,y);c=Math.max(c,x);d=Math.max(d,y)}a=Math.floor(a);b=Math.floor(b);const mv=L=>L.map(([x,y])=>[x-a,y-b]);if(a||b)for(const p of capa){p.capas=p.capas.map(mv);p.guias=p.guias.map(mv);p.lineas=p.lineas.map(mv)}
+    let a=0,b=0,c=this.W,d=this.H;for(const p of capa)for(const L of p.capas)for(const [x,y] of L){a=Math.min(a,x);b=Math.min(b,y);c=Math.max(c,x);d=Math.max(d,y)}a=Math.floor(a);b=Math.floor(b);const mv=L=>L.map(([x,y])=>[x-a,y-b]);if(a||b)for(const p of capa){p.capas=p.capas.map(mv);p.guias=p.guias.map(mv);p.lineas=p.lineas.map(mv);p.gemelas=p.gemelas.map(g=>g.map(mv))}
+    for(const p of capa)Object.assign(p,{gemelas:null},Cambios.iguales(p.capas,p.gemelas));
     let t=1e9,u=-1e9;for(const p of todas)for(const L of p.curvas)for(const [,y] of L){t=Math.min(t,y);u=Math.max(u,y)}
     return{W:Math.ceil(c)-a,H:Math.ceil(d)-b,dx:-a,dy:-b,foto:[this.W,this.H],alto:u-t,piezas:capa,dudas:this.dudas,log:this.log}}
 

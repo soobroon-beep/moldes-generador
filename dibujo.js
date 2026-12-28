@@ -6,7 +6,7 @@
    4. El molde se acomoda después (igual que antes). */
 const _G=Motor.prototype;
 class Dibujo{
-  constructor({linea,foto,pedir,imagen,aviso,colores,nombre,ejemplos,correcciones}){this.imagen=imagen||null;
+  constructor({linea,foto,pedir,imagen,aviso,colores,nombre,ejemplos,correcciones,tapado}){this.imagen=imagen||null;this.tapado=tapado||'';
     const w=linea.naturalWidth||linea.width,h=linea.naturalHeight||linea.height,k=1400/Math.max(w,h);
     this.W=Math.round(w*k);this.H=Math.round(h*k);Object.assign(this,{foto,pedir,aviso,colores,nombre,ejemplos,correcciones});this.log=[];this.dudas=[];
     const c=document.createElement('canvas');c.width=this.W;c.height=this.H;const g=c.getContext('2d',{willReadFrequently:true});g.fillStyle='#fff';g.fillRect(0,0,this.W,this.H);g.imageSmoothingQuality='high';g.drawImage(linea,0,0,this.W,this.H);this.lienzoLinea=c;this.px=g.getImageData(0,0,this.W,this.H).data}
@@ -217,7 +217,7 @@ Responde SOLO JSON: {"cambios":[{"n":12,"a":3},{"n":30,"a":0,"nombre":"Cachete",
     lg.putImageData(im,mia.x,mia.y);g.drawImage(lin,-x0*k,-y0*k,this.W*k,this.H*k);
     const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.92));
     const prompt=`Esto es UNA pieza de fieltro (${p.nombre}${p.figura?' de '+p.figura:''}) recortada del dibujo de una figura. Las líneas negras son lo que se ve de la pieza. Lo gris es lo que la tapaba en la figura armada: ahí la pieza sigue por debajo pero su línea falta.
-Completa la pieza como la cortaría una costurera antes de armar: continúa el contorno negro por debajo de lo gris con la forma natural de la pieza (una lazada llega hasta el centro del moño, una cabeza sigue redonda, una hoja llega a su base) y ciérralo. NO cambies, muevas ni borres ninguna línea negra que ya está. Quita lo gris.
+Completa la pieza como la cortaría una costurera antes de armar: continúa el contorno negro por debajo de lo gris con la forma natural de la pieza (una lazada llega hasta el centro del moño, una cabeza sigue redonda, una hoja llega a su base) y ciérralo. NO cambies, muevas ni borres ninguna línea negra que ya está. Quita lo gris.${this.tapado?`\n${this.tapado}`:''}
 Devuelve la imagen del MISMO tamaño y encuadre, sólo líneas negras sobre fondo blanco, líneas limpias y parejas.`;
     const out=await this.imagen(prompt,blob);if(!out)return null;
     const ib=await createImageBitmap(out),c2=document.createElement('canvas');c2.width=cw;c2.height=chh;const g2=c2.getContext('2d');g2.fillStyle='#fff';g2.fillRect(0,0,cw,chh);g2.drawImage(ib,0,0,cw,chh);const px=g2.getImageData(0,0,cw,chh).data;
@@ -247,7 +247,8 @@ Devuelve la imagen del MISMO tamaño y encuadre, sólo líneas negras sobre fond
         G.setTransform(1,0,0,1,0,0);G.font='700 13px sans-serif';for(let t=1;t<10;t++){const X=c.width*t/10,Y=c.height*t/10;G.strokeStyle='rgba(220,0,0,.25)';G.beginPath();G.moveTo(X,0);G.lineTo(X,c.height);G.moveTo(0,Y);G.lineTo(c.width,Y);G.stroke();G.fillStyle='#d00';G.fillText(t*100,X+2,13);G.fillText(t*100,2,Y+13)}
         v.push([x,y,w,h]);im.push(await new Promise(r=>c.toBlob(r,'image/jpeg',.88)))}
       this.ultimos=g.map((p,j)=>({nombre:p.nombre,figura:p.figura,v:v[j]}));
-      try{const r=await this.ia(`Trabajas en el taller "Moldes y Diseños Gaby's" (figuras de fieltro). Cada imagen es un acercamiento de UNA pieza en el dibujo a línea; en verde está marcada la parte que se ve. Lo demás de esa pieza queda escondido debajo de otras piezas. Dibuja el contorno de la pieza COMPLETA, como se corta en el fieltro antes de armar: sigue exactamente la orilla verde donde se ve y continúa la forma con naturalidad por debajo de lo que la tapa (una cara sigue redonda debajo del pelo, una aleta sigue debajo del cuerpo, una hoja llega a su base).
+      try{const r=await this.ia(`Trabajas en el taller "Moldes y Diseños Gaby's" (figuras de fieltro). Cada imagen es un acercamiento de UNA pieza en el dibujo a línea; en verde está marcada la parte que se ve. Lo demás de esa pieza queda escondido debajo de otras piezas. Dibuja el contorno de la pieza COMPLETA, como se corta en el fieltro antes de armar: sigue exactamente la orilla verde donde se ve y continúa la forma con naturalidad por debajo de lo que la tapa (una cara sigue redonda debajo del pelo, una aleta sigue debajo del cuerpo, una hoja llega a su base).${this.tapado?`
+${this.tapado}`:''}
 ${g.map((p,j)=>`Imagen ${j+1}: ${p.nombre}${p.figura?' de '+p.figura:''}.`).join('\n')}
 Cada imagen trae una cuadrícula de 100 en 100. Da de 16 a 48 puntos [y,x] de 0 a 1000 sobre SU imagen, en orden alrededor de la pieza.
 Responde SOLO JSON: {"piezas":[{"imagen":1,"contorno":[[y,x],[y,x]]}]}`,im,r=>r&&Array.isArray(r.piezas));
@@ -265,7 +266,7 @@ Responde SOLO JSON: {"piezas":[{"imagen":1,"contorno":[[y,x],[y,x]]}]}`,im,r=>r&
       if(redonda(a)&&redonda(raiz(b))&&Math.abs(a.lleno.n/raiz(b).lleno.n-1)<.45){a.igual=raiz(b);break}
       if(Math.abs(a.lleno.n/b.lleno.n-1)>.18)continue;if(forma(a,b)>.8){a.igual=raiz(b);break}}
     const g=new Map();for(const p of P){if(p.igual&&forma(p,raiz(p))<(redonda(p)?.45:.6)){p.igual=null}const r=raiz(p);(g.get(r)||g.set(r,[]).get(r)).push(p)}
-    const out=[];for(const [r,l] of g){const b=redonda(r)?l.slice().sort((x,y)=>y.lleno.n-x.lleno.n)[0]:l.slice().sort((x,y)=>(x.toca||0)-(y.toca||0))[0];b.total=l.reduce((s,p)=>s+p.cant,0);out.push(b)}return P.filter(p=>out.includes(p))}
+    const out=[];for(const [r,l] of g){const b=redonda(r)?l.slice().sort((x,y)=>y.lleno.n-x.lleno.n)[0]:l.slice().sort((x,y)=>(x.toca||0)-(y.toca||0))[0];b.total=l.reduce((s,p)=>s+p.cant,0);b.grupo=l;b.gemelas=l.filter(p=>p!==b&&p.curvas).map(p=>p.curvas);out.push(b)}return P.filter(p=>out.includes(p))}
   cen(m){let x=0,y=0,n=0;for(let i=0;i<m.F.length;i+=2)if(m.F[i]){x+=i%m.w;y+=(i/m.w)|0;n++}return[m.x+x/n,m.y+y/n]}
 
   /* dentro de cada pieza va calcado el dibujo de lo que lleva encima (sólo las líneas del dibujo) */
@@ -275,7 +276,7 @@ Responde SOLO JSON: {"piezas":[{"imagen":1,"contorno":[[y,x],[y,x]]}]}`,im,r=>r&
   async correr(){this.aviso&&this.aviso('Separando el dibujo en pedazos…');await new Promise(r=>setTimeout(r,20));this.pedazos();
     this.aviso&&this.aviso('La IA junta los pedazos en piezas…');await this.nombra();this.aviso&&this.aviso('Revisando el despiece pieza por pieza…');for(let v=0;v<2;v++){let n=0;try{n=await this.revisa()}catch(e){if(e&&['cancelled','bad_key','no_ai','not_granted'].includes(e.code))throw e;this.anota('sin revisión: '+(e.code||e))}if(!n)break}
     this.prepara();await this.completaIA();await this.contornos();this.aviso&&this.aviso('Completando lo tapado de cada pieza…');await new Promise(r=>setTimeout(r,20));this.arma();return this.salida()}
-  salida(){const fin=this.iguales(),piezas=fin.map(p=>({nombre:p.nombre,figura:p.figura,color:p.color,cant:p.total||p.cant,nota:p.nota||'',capas:p.curvas,guias:[],lineas:this.guias(p),duda:''}));
+  salida(){const fin=Cambios.ordena(this.iguales(),this.P,p=>p.grupo||[p]),piezas=fin.map(p=>({nombre:p.nombre,figura:p.figura,color:p.color,cant:p.total||p.cant,nota:p.nota||'',capas:p.curvas,guias:[],lineas:this.guias(p),duda:'',...Cambios.iguales(p.curvas,p.gemelas)}));
     let t=1e9,u=-1e9;for(const p of this.P)for(const L of p.curvas)for(const [,y] of L){t=Math.min(t,y);u=Math.max(u,y)}
     return{W:this.W,H:this.H,dx:0,dy:0,foto:[this.W,this.H],alto:u-t,piezas,dudas:this.dudas,log:this.log}}
 }

@@ -101,7 +101,8 @@ Revisa pieza por pieza:
 - Donde la orilla se ve en la foto, ¿el contorno cae encima de ella? Si se separa a simple vista, vuelve a trazar la pieza completa midiendo con la cuadrícula.
 - ¿Lo tapado sigue con naturalidad, sin muescas? ¿La forma es la que se cortaría?
 - ¿Falta alguna pieza de la foto? ¿Sobra alguna, está repetida o en realidad es bordado, brillo, letrero o marca de agua? ¿Nombre, color y cantidad están bien?
-Las piezas iguales van una sola vez en la lista a propósito y las demás están en "copias" (contorno punteado, sin número): no las agregues otra vez, sólo cuida su cantidad y su lugar. Lo que ya está bien no lo menciones.
+Las piezas iguales van una sola vez en la lista a propósito y las demás están en "copias" (contorno punteado, sin número): no las agregues otra vez, sólo cuida su cantidad y su lugar. Lo que ya está bien no lo menciones.${this.correcciones?`
+Correcciones de Gaby: ${this.correcciones}`:''}
 CAMPOS
 ${this.campos}
 En "cambios" pon el id y sólo los campos que cambian. En "nuevas", todos los campos y "despues_de": id de la pieza que queda justo debajo (0 si va hasta atrás). En "quitar", los id que sobran.
@@ -117,6 +118,6 @@ Responde SOLO JSON: {"cambios":[{"id":4,"d":"M… Z"}],"nuevas":[{"figura":"Reno
     return this.salida()}
   salida(){const {W,H}=this;let x0=0,y0=0,x1=W,y1=H,t=1e9,u=-1e9;for(const p of this.P)for(const L of p.curvas)for(const [x,y] of L){x0=Math.min(x0,x);y0=Math.min(y0,y);x1=Math.max(x1,x);y1=Math.max(y1,y);t=Math.min(t,y);u=Math.max(u,y)}
     const dx=Math.ceil(-x0),dy=Math.ceil(-y0),m=l=>l.map(q=>q.map(([x,y])=>[x+dx,y+dy]));
-    const A=this.armada(),piezas=this.P.map(p=>({nombre:p.nombre,figura:p.figura,color:p.color,cant:p.cant,nota:p.nota,capas:m(p.curvas),guias:[],lineas:m([...p.lineas,...this.calco(p,A)]),duda:''}));
+    const A=this.armada(),piezas=this.P.map(p=>({nombre:p.nombre,figura:p.figura,color:p.color,cant:p.cant,nota:p.nota,capas:m(p.curvas),guias:[],lineas:m([...p.lineas,...this.calco(p,A)]),duda:'',copias:p.copias.map(([x,y,...z])=>[x+dx,y+dy,...z]),cc:[p.lleno.x+p.lleno.w/2+dx,p.lleno.y+p.lleno.h/2+dy]}));
     return{W:Math.ceil(x1)+dx,H:Math.ceil(y1)+dy,dx,dy,foto:[W,H],alto:u-t,piezas,dudas:this.dudas,log:this.log}}
 }
