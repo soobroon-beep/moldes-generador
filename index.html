@@ -295,13 +295,16 @@ details.more{margin-top:14px}details.more summary{cursor:pointer;font-weight:700
     </div>
     <div class="card">
       <h2 style="font-size:22px">Inteligencia artificial</h2>
-      <label for="aProv">Usar</label><select id="aProv"><option value="auto">Automático</option><option value="gemini">IA gratis de Google (Gemini)</option><option value="openai">ChatGPT (con clave de API)</option><option value="claude">Claude (sólo dentro de Claude)</option></select>
+      <label for="aProv">Usar</label><select id="aProv"><option value="auto">Automático</option><option value="gemini">IA gratis de Google (Gemini)</option><option value="openai">ChatGPT (con clave de API)</option><option value="anthropic">Claude (con clave de API)</option><option value="claude">Claude (sólo dentro de Claude)</option></select>
       <label for="gKey">Clave de la IA gratis (Google AI Studio)</label><input id="gKey" type="password" autocomplete="off" placeholder="AIza...">
       <label for="gMod">Modelo gratis</label><input id="gMod">
       <label for="aKey">Clave de API de ChatGPT (opcional, de pago)</label><input id="aKey" type="password" autocomplete="off" placeholder="sk-...">
       <label for="aMod">Modelo de ChatGPT</label><input id="aMod">
+      <label for="kKey">Clave de API de Claude (de pago)</label><input id="kKey" type="password" autocomplete="off" placeholder="sk-ant-...">
+      <label for="kMod">Modelo de Claude</label><select id="kMod"><option value="claude-opus-5-6">Opus 5.6 · recomendado</option><option value="claude-sonnet-5-6">Sonnet 5.6 · cuesta la mitad</option></select>
+      <p class="muted">Se saca en <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener">platform.claude.com</a> y ahí se le pone saldo; es aparte de la suscripción de Claude. Al terminar cada molde la app dice cuánto gastó.</p>
       <div class="row" style="margin-top:8px"><button id="aTest">Probar conexión</button><span class="muted" id="aStat"></span></div>
-      <p class="muted">La clave se guarda sólo en este teléfono. Se saca en platform.openai.com (API keys) y ahí se le pone saldo; es aparte de la suscripción de ChatGPT.</p>
+      <p class="muted">Las claves se guardan sólo en este dispositivo. La de ChatGPT se saca en platform.openai.com (API keys) y ahí se le pone saldo; es aparte de la suscripción de ChatGPT.</p>
       <h2 style="font-size:22px;margin-top:22px">Lo que ha aprendido</h2>
       <p id="memN" class="muted"></p><div id="memV"></div>
       <h2 style="font-size:22px;margin-top:22px">El cerebro de colores</h2>
@@ -333,6 +336,7 @@ details.more{margin-top:14px}details.more summary{cursor:pointer;font-weight:700
 <script src="banco.js"></script>
 <script src="motor.js"></script>
 <script src="dibujo.js"></script>
+<script src="vectorial.js"></script>
 <script src="capas.js"></script>
 <script src="gorro.js"></script>
 <script src="referencias.js"></script>
@@ -560,16 +564,28 @@ async function aiImagen(prompt,blob){const p=provider();if(!p)throw{code:'no_ai'
     const j=await r.json().catch(()=>({}));if(!r.ok||!j.data||!j.data[0])throw{code:'openai',message:(j.error&&j.error.message)||r.status};return fetch('data:image/png;base64,'+j.data[0].b64_json).then(x=>x.blob())}
   throw{code:'no_ai'}}
 async function imgDe(b){const im=new Image();im.src=URL.createObjectURL(b);await im.decode();return im}
+// Claude no genera imágenes: calca cada pieza completa con curvas (vectorial.js)
+async function conVectorial(){
+  const fx=fixes.slice(-20).map(f=>`"${f.de}" -> "${f.a}"`).join('; '),foto=st.img;
+  const V=new Vectorial({img:foto,aviso:busy,pedir:async(t,b)=>{const r=await aiJSON(t,b,null,n=>busy('Claude está dibujando… '+n.toLocaleString('es-MX')+' letras'));(st.diario=st.diario||[]).push({paso:st.diario.length+1,que:'vectorial',r});return r},colores:[...new Set(pal().map(p=>p.n))],ejemplos:examples(),correcciones:fx,nombre:$('#mNom').dataset.sugerencia===$('#mNom').value?'':$('#mNom').value.trim()});
+  window.__vectorial=V;const r=await V.correr();if(!r.piezas.length)throw new Error('Sin piezas');
+  {const g=V.dibujo(V.lienzo(0,0,V.W,V.H,2000)),c=$('#dibujoC');c.width=g.canvas.width;c.height=g.canvas.height;c.getContext('2d').drawImage(g.canvas,0,0);st.refsUsadas=[]}
+  if(r.dx||r.dy||r.W>r.foto[0]||r.H>r.foto[1]){const c=document.createElement('canvas');c.width=r.W;c.height=r.H;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,r.W,r.H);g.drawImage(foto,r.dx,r.dy,r.foto[0],r.foto[1]);const im=new Image();im.src=c.toDataURL('image/jpeg',.93);await im.decode();st.lienzo=st.img=im}else st.lienzo=null;
+  st.foto0=foto;cargarMotor(r)}
 async function conDibujo(){
   const foto=st.img;let linea=st.lineaImg||null;
   if(!linea&&await esDibujo())linea=foto;
+  if(!linea&&provider()==='anthropic')return conVectorial();
   if(!linea){busy('1 · Redibujando la figura a línea, con fondo blanco…');const c=document.createElement('canvas'),k=Math.min(1,1600/Math.max(foto.naturalWidth,foto.naturalHeight));c.width=Math.round(foto.naturalWidth*k);c.height=Math.round(foto.naturalHeight*k);c.getContext('2d').drawImage(foto,0,0,c.width,c.height);
     linea=await imgDe(await aiImagen(PROMPT_REDIBUJO,await new Promise(r=>c.toBlob(r,'image/jpeg',.9))));st.lineaImg=linea}
   const fx=fixes.slice(-20).map(f=>`"${f.de}" -> "${f.a}"`).join('; ');
-  const D=new Dibujo({linea,foto:linea===foto?null:foto,aviso:busy,imagen:provider()==='gemini'||ai.key?(t,b)=>aiImagen(t,b):null,pedir:async(t,b)=>{const r=await aiJSON(t,b);(st.diario=st.diario||[]).push({paso:st.diario.length+1,que:'dibujo',r});return r},colores:[...new Set(pal().map(p=>p.n))],ejemplos:examples(),correcciones:fx,nombre:$('#mNom').dataset.sugerencia===$('#mNom').value?'':$('#mNom').value.trim()});
+  const D=new Dibujo({linea,foto:linea===foto?null:foto,aviso:busy,imagen:provider()!=='anthropic'&&(provider()==='gemini'||ai.key)?(t,b)=>aiImagen(t,b):null,pedir:async(t,b)=>{const r=await aiJSON(t,b);(st.diario=st.diario||[]).push({paso:st.diario.length+1,que:'dibujo',r});return r},colores:[...new Set(pal().map(p=>p.n))],ejemplos:examples(),correcciones:fx,nombre:$('#mNom').dataset.sugerencia===$('#mNom').value?'':$('#mNom').value.trim()});
   window.__dibujo=D;const r=await D.correr();if(!r.piezas.length)throw new Error('Sin piezas');
   {const c=$('#dibujoC');c.width=D.W;c.height=D.H;c.getContext('2d').drawImage(D.lienzoLinea,0,0);st.refsUsadas=[]}
   const im=new Image();im.src=D.lienzoLinea.toDataURL('image/png');await im.decode();st.foto0=foto;st.img=im;st.lienzo=null;
+  cargarMotor(r)}
+// el resultado de un método de dibujo pasa a ser las piezas del molde
+function cargarMotor(r){
   st.motor={conIA:true,dudas:r.dudas,log:r.log};st.plantilla='motor';
   const ys=r.piezas.flatMap(p=>p.capas.flat()),xs=ys.map(q=>q[0]),yy=ys.map(q=>q[1]),mn=a=>a.reduce((u,v)=>Math.min(u,v),1e9),mx=a=>a.reduce((u,v)=>Math.max(u,v),-1e9);const y0=mn(yy);st.fbMotor=[mn(xs),y0,mx(xs),y0+Math.max(r.alto,mx(yy)-y0)];
   const varias=new Map();for(const p of r.piezas){const k=p.nombre.toLowerCase();varias.set(k,(varias.get(k)||new Set()));if(p.figura)varias.get(k).add(p.figura)}
@@ -589,9 +605,9 @@ async function correrMotor(conIA){
   try{
     st.diario=[];st.lectura=null;st.conIA=conIA;st.faltan=[];st.pendientes=[];st.sinRecortador=false;st.matEdit=false;st.insEdit=false;st.rev=null;$('#oMat').value='';$('#oIns').value='';$('#oAlto').value=$('#mAlto').value;
     for(const [id,v] of [['#mNum','S-N'],['#mNom',(st.file?.name||'Figura').replace(/\.[^.]+$/,'')]]){const c=$(id);if(!c.value.trim()||c.dataset.sugerencia===c.value)c.value=c.dataset.sugerencia=v}
-    if(conIA&&($('#metodo')?.value||'dibujo')==='dibujo'){try{await conDibujo()}catch(e){if(e&&e.code==='cancelled')throw e;console.error(e);if(st.foto0){st.img=st.foto0;st.foto0=null}toast('No se pudo con el dibujo ('+(e&&e.message||aiErr(e))+'); se usa el método por foto.');await conMotor(conIA)}}else await conMotor(conIA);busy('Acomodando el molde a tamaño real…');await tick();refresh();buildMolde();
+    if(conIA&&($('#metodo')?.value||'dibujo')==='dibujo'){gasto={ent:0,sal:0,n:0};try{try{await conDibujo()}catch(e){if(!['sin_saldo','bad_key'].includes(e&&e.code)||provider()!=='anthropic'||!ai.gkey)throw e;toast(aiErr(e)+' Sigo con la IA gratis.');claudeFuera=true;aiUI();await conDibujo()}}catch(e){if(e&&['cancelled','sin_saldo','bad_key'].includes(e.code))throw e;console.error(e);if(st.foto0){st.img=st.foto0;st.foto0=null}toast('No se pudo con el dibujo ('+(e&&e.message||aiErr(e))+'); se usa el método por foto.');await conMotor(conIA)}}else await conMotor(conIA);busy('Acomodando el molde a tamaño real…');await tick();refresh();buildMolde();
     const D=st.motor.dudas;st.rev={sig:sig(),ai:!conIA?{ok:'err',t:'Borrador sin IA',d:'Son las siluetas que se ven, sin nombre y sin completar lo tapado. Conecta la IA y vuelve a crear el molde.',faltan:[]}:D.length?{ok:'warn',t:'Revisión con IA, pieza por pieza',d:'Échale un ojo a: '+D.join(' · '),faltan:[]}:{ok:'ok',t:'Revisión con IA, pieza por pieza',d:'La IA comparó cada corte con la foto y no encontró errores ni faltantes.',faltan:[]}};
-    st.revC=[...checks(),st.rev.ai];if(conIA&&st.refsUsadas?.length)st.revC.push({ok:'ok',t:'Moldes de referencia usados',d:st.refsUsadas.join(' · ')});$('#dibujoD').hidden=false;$('#gusto').hidden=!conIA;$('#gSi').disabled=false;$('#gSi').textContent='Me gustó, guardar en el banco';renderRev(st.revC);busy('');show('molde',true);
+    st.revC=[...checks(),st.rev.ai];if(conIA&&gasto.n)st.revC.push({ok:'ok',t:'Hecho con Claude',d:gastoTxt()});if(conIA&&st.refsUsadas?.length)st.revC.push({ok:'ok',t:'Moldes de referencia usados',d:st.refsUsadas.join(' · ')});$('#dibujoD').hidden=false;$('#gusto').hidden=!conIA;$('#gSi').disabled=false;$('#gSi').textContent='Me gustó, guardar en el banco';renderRev(st.revC);busy('');show('molde',true);
   }catch(e){console.error(e);busy('');if(st.foto0){st.img=st.foto0;st.foto0=null}const m=e&&e.code?aiErr(e):'No se pudo leer la foto ('+(e&&e.message||e)+').';$('#sinMolde').innerHTML='';$('#sinMolde').append('No salió el molde: '+m+' ');
     if(e&&e.code){if(['bad_key','no_ai','not_granted'].includes(e.code))$('#conectar').hidden=false;const b=document.createElement('button');b.textContent='Ver borrador sin IA';b.onclick=()=>correrMotor(false);$('#sinMolde').append(b)}$('#sinMolde').hidden=false;$('#sinMolde').scrollIntoView({block:'center'})}
   finally{bloqueo?.release?.()}
@@ -998,26 +1014,42 @@ function editor(){
   el.querySelector('.chips').onclick=e=>{const b=e.target.closest('button');if(!b)return;p.nota=b.dataset.t;$('#eNo').value=p.nota;list()};
 }
 
-/* ---------- IA: ChatGPT (clave de API) o Claude ---------- */
+/* ---------- IA: Gemini, ChatGPT o Claude ---------- */
 let sample=null,aiCtl=null;
-const ai=Object.assign({prov:'auto',key:'',model:'gpt-5.6-terra',gkey:'',gmodel:'gemini-flash-latest'},LS.get('ia',{}));
+const ai=Object.assign({prov:'auto',key:'',model:'gpt-5.6-terra',gkey:'',gmodel:'gemini-flash-latest',ckey:'',cmodel:'claude-opus-5-6'},LS.get('ia',{}));
+let claudeFuera=false;// Claude sin saldo o con clave mala: esta sesión sigue con la IA gratis
 try{const h=new URLSearchParams(location.hash.slice(1));if(h.get('gk')){ai.gkey=h.get('gk').trim();ai.prov='auto';LS.set('ia',ai);history.replaceState(null,'',location.pathname+location.search);setTimeout(()=>toast('IA gratis configurada'),800)}if(h.has('conectar'))$('#conectar').hidden=false}catch(e){}
 const saveAi=()=>LS.set('ia',ai);
-function provider(){if(ai.prov==='gemini'&&ai.gkey)return'gemini';if(ai.prov==='openai'&&ai.key)return'openai';return sample?'claude':ai.gkey?'gemini':ai.key?'openai':null}
-const PROVN={gemini:'Gemini',openai:'ChatGPT',claude:'Claude'};
+function provider(){if(ai.prov==='gemini'&&ai.gkey)return'gemini';if(ai.prov==='openai'&&ai.key)return'openai';if(ai.prov==='anthropic'&&ai.ckey&&!claudeFuera)return'anthropic';return sample?'claude':ai.gkey?'gemini':ai.key?'openai':ai.ckey&&!claudeFuera?'anthropic':null}
+const PROVN={gemini:'Gemini',openai:'ChatGPT',claude:'Claude',anthropic:'Claude (API)'};
 function aiUI(){const p=provider();$('#aiBox').hidden=!p;$('#aiProvTxt').textContent=p?'Usando '+PROVN[p]:'';}
 (async()=>{try{if(window.claude&&window.claude.use){const s=await window.claude.use('sample');if(s){const lim=await s.limits().catch(()=>null);if(lim&&lim.images)sample=s}}}catch(e){}aiUI()})();
 const blobOf=c=>new Promise(r=>c.toBlob(r,'image/jpeg',.85));
 const b64=b=>new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result);f.readAsDataURL(b)});
 function parseJSON(t){t=String(t||'');try{return JSON.parse(t)}catch(e){}const m=t.match(/```(?:json)?\s*([\s\S]*?)```/);if(m)try{return JSON.parse(m[1])}catch(e){}const a=t.indexOf('{'),b=t.lastIndexOf('}');if(a>=0&&b>a)try{return JSON.parse(t.slice(a,b+1))}catch(e){}throw{code:'invalid_json'}}
+// Claude con clave propia. Se lee en vivo (stream) para que una respuesta larga no se corte por tiempo
+const CPRECIO={'claude-opus-5-6':[4,20],'claude-sonnet-5-6':[2,10]};let gasto={ent:0,sal:0,n:0};
+async function claudeTexto(prompt,blobs,signal,onProg){
+  const content=[];for(const [i,b] of blobs.entries())content.push({type:'text',text:`Imagen ${i+1}:`},{type:'image',source:{type:'base64',media_type:b.type||'image/jpeg',data:(await b64(b)).split(',')[1]}});content.push({type:'text',text:prompt});
+  const red=e=>{throw{code:e&&e.name==='AbortError'?'cancelled':'network'}};let r;
+  try{r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',signal,headers:{'Content-Type':'application/json','x-api-key':ai.ckey,'anthropic-version':'2026-10-21','anthropic-dangerous-direct-browser-access':'true'},body:JSON.stringify({model:ai.cmodel||'claude-opus-5-6',max_tokens:64000,stream:true,output_config:{effort:blobs.length?'high':'low'},messages:[{role:'user',content}]})})}catch(e){red(e)}
+  if(!r.ok){const j=await r.json().catch(()=>({})),m=String((j.error&&j.error.message)||r.status);throw{code:/credit balance|billing/i.test(m)||r.status===402?'sin_saldo':r.status===401||r.status===403?'bad_key':r.status===429?'rate_limited':'openai',message:m}}
+  const lee=r.body.getReader(),dec=new TextDecoder();let buf='',t='',fin='',u={};
+  const evento=l=>{if(!l.startsWith('data:'))return;let j;try{j=JSON.parse(l.slice(5))}catch(e){return}
+    if(j.type==='message_start')u={...j.message?.usage};else if(j.type==='content_block_delta'&&j.delta?.type==='text_delta'){t+=j.delta.text;if(onProg)onProg(t.length)}else if(j.type==='message_delta'){fin=j.delta?.stop_reason||fin;u={...u,...j.usage}}else if(j.type==='error')throw{code:'openai',message:j.error?.message||'error'}};
+  try{for(;;){const {done,value}=await lee.read();buf+=done?'\n':dec.decode(value,{stream:true});const ls=buf.split('\n');buf=ls.pop();ls.forEach(evento);if(done)break}}catch(e){if(e&&e.code)throw e;red(e)}
+  finally{gasto.ent+=(u.input_tokens||0);gasto.sal+=(u.output_tokens||0);gasto.n++}
+  if(fin==='refusal')throw{code:'openai',message:'Claude no quiso contestar esta foto'};if(fin==='max_tokens'||!fin)throw{code:'invalid_json'};return t}
+function gastoTxt(){const c=CPRECIO[ai.cmodel];return`${gasto.n} consultas a Claude`+(c?` · aprox. US$${((gasto.ent*c[0]+gasto.sal*c[1])/1e6).toFixed(2)}`:'')}
 async function aiJSON(prompt,blobs,signal,onProg){
   const p=provider();if(!p)throw{code:'no_ai'};
   if(typeof AbortSignal.timeout==='function'){
-    const limite=AbortSignal.timeout(300000);
+    const limite=AbortSignal.timeout(p==='anthropic'?900000:300000);
     if(!signal)signal=limite;
     else if(AbortSignal.any)signal=AbortSignal.any([signal,limite]);
   }
   if(p==='claude')return sample.json(prompt,{images:blobs,signal,modelTier:'complex',cache:false,onText:({text})=>onProg&&onProg(text.length)});
+  if(p==='anthropic')return parseJSON(await claudeTexto(prompt,blobs,signal,onProg));
   if(p==='gemini'){const parts=[{text:prompt}];for(const b of blobs)parts.push({inline_data:{mime_type:'image/jpeg',data:(await b64(b)).split(',')[1]}});let r;
     try{r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(ai.gmodel||'gemini-flash-latest')}:generateContent`,{method:'POST',signal,headers:{'Content-Type':'application/json','x-goog-api-key':ai.gkey},body:JSON.stringify({contents:[{role:'user',parts}],generationConfig:{responseMimeType:'application/json',temperature:.2,maxOutputTokens:40000}})})}
     catch(e){if(e&&e.name==='AbortError')throw{code:'cancelled'};throw{code:'network'}}
@@ -1028,7 +1060,7 @@ async function aiJSON(prompt,blobs,signal,onProg){
   catch(e){if(e&&e.name==='AbortError')throw{code:'cancelled'};throw{code:'network'}}
   const j=await r.json().catch(()=>({}));if(!r.ok)throw{code:r.status===401?'bad_key':r.status===429?'rate_limited':'openai',message:(j.error&&j.error.message)||r.status};
   let t=j.output_text||'';if(!t&&Array.isArray(j.output))for(const o of j.output)for(const c of (o.content||[]))if(c.text)t+=c.text;if(onProg)onProg(t.length);return parseJSON(t)}
-const aiErr=e=>({cancelled:'Detenido.',not_granted:'No se dio permiso para usar la IA.',invalid_json:'La respuesta salió incompleta, intenta otra vez.',image_rejected:'La foto no se pudo enviar.',bad_key:'La clave de la IA no es válida (revísala en Ajustes).',network:'No se pudo conectar con la IA. Revisa el internet; dentro de Claude sólo funciona Claude, abre la app desde su enlace propio.',openai:'La IA respondió con error: '+((e&&e.message)||''),rate_limited:'Se llegó al límite gratis por ahora; espera un minuto o intenta mañana.',no_ai:'Configura la IA en Ajustes.'}[e&&e.code]||'No se pudo completar, intenta otra vez.');
+const aiErr=e=>({cancelled:'Detenido.',not_granted:'No se dio permiso para usar la IA.',invalid_json:'La respuesta salió incompleta, intenta otra vez.',image_rejected:'La foto no se pudo enviar.',bad_key:'La clave de la IA no es válida (revísala en Ajustes).',network:'No se pudo conectar con la IA. Revisa el internet; dentro de Claude sólo funciona Claude, abre la app desde su enlace propio.',openai:'La IA respondió con error: '+((e&&e.message)||''),sin_saldo:'La cuenta de la API de Claude no tiene saldo: ponle en platform.claude.com.',rate_limited:provider()==='anthropic'?'Claude está limitando las consultas; espera un minuto e intenta otra vez.':'Se llegó al límite gratis por ahora; espera un minuto o intenta mañana.',no_ai:'Configura la IA en Ajustes.'}[e&&e.code]||'No se pudo completar, intenta otra vez.');
 async function overlayBlob(final=false){const {W,H}=st,c=document.createElement('canvas'),s=Math.min(1100/Math.max(W,H),2);c.width=W*s;c.height=H*s;const x=c.getContext('2d');x.drawImage(st.img,0,0,c.width,c.height);x.fillStyle='rgba(255,255,255,.35)';x.fillRect(0,0,c.width,c.height);x.scale(s,s);x.strokeStyle='#e0007a';x.lineWidth=1.4/s*1.5;const trazos=final?[]:st.chains;
   if(final){
     absorbMap();
@@ -1855,8 +1887,9 @@ $('#sLogoX').addEventListener('click',()=>{set.logo='';saveSet();logoUI()});
 function palUI(){$('#palV').innerHTML=pal().map(p=>`<span class="row" style="gap:4px;border:1px solid var(--line);border-radius:999px;padding:3px 10px 3px 4px;font-size:14px"><span class="sw" style="background:${esc(p.h)}"></span>${esc(p.n)}</span>`).join('');$('#cbN').textContent=learned.length}palUI();
 $('#nuevoB').addEventListener('click',()=>{const n=$('#nuevoC').value.trim();if(!n)return;extra.push([n,$('#nuevoH').value]);LS.set('extra',extra);$('#nuevoC').value='';palUI();toast('Color agregado: '+n)});
 $('#cbExp').addEventListener('click',()=>save('cerebro moldes gabys.json',new Blob([JSON.stringify({learned,extra,set,biblio,fixes},null,1)],{type:'application/json'})));
-$('#aProv').value=ai.prov;$('#gKey').value=ai.gkey;$('#gMod').value=ai.gmodel;$('#gKey').addEventListener('change',e=>{ai.gkey=e.target.value.trim();saveAi();aiUI()});$('#gMod').addEventListener('change',e=>{ai.gmodel=e.target.value.trim()||'gemini-flash-latest';saveAi()});$('#aKey').value=ai.key;$('#aMod').value=ai.model;
-$('#aProv').addEventListener('change',e=>{ai.prov=e.target.value;saveAi();aiUI()});$('#aKey').addEventListener('change',e=>{ai.key=e.target.value.trim();saveAi();aiUI()});$('#aMod').addEventListener('change',e=>{ai.model=e.target.value.trim()||'gpt-5.6-terra';saveAi()});
+$('#aProv').value=ai.prov;$('#gKey').value=ai.gkey;$('#gMod').value=ai.gmodel;$('#gKey').addEventListener('change',e=>{ai.gkey=e.target.value.trim();saveAi();aiUI()});$('#gMod').addEventListener('change',e=>{ai.gmodel=e.target.value.trim()||'gemini-flash-latest';saveAi()});$('#aKey').value=ai.key;$('#aMod').value=ai.model;$('#kKey').value=ai.ckey;$('#kMod').value=ai.cmodel;
+$('#kKey').addEventListener('change',e=>{ai.ckey=e.target.value.trim();claudeFuera=false;ai.prov=ai.ckey?'anthropic':ai.prov==='anthropic'?'auto':ai.prov;$('#aProv').value=ai.prov;saveAi();aiUI()});$('#kMod').addEventListener('change',e=>{ai.cmodel=e.target.value;saveAi()});
+$('#aProv').addEventListener('change',e=>{claudeFuera=false;ai.prov=e.target.value;saveAi();aiUI()});$('#aKey').addEventListener('change',e=>{ai.key=e.target.value.trim();saveAi();aiUI()});$('#aMod').addEventListener('change',e=>{ai.model=e.target.value.trim()||'gpt-5.6-terra';saveAi()});
 $('#aTest').addEventListener('click',async()=>{$('#aStat').textContent='Probando…';try{const r=await aiJSON('Responde SOLO este JSON: {"ok":true}',[]);$('#aStat').textContent=r&&r.ok?'Conectado: '+PROVN[provider()]:'Respondió raro, pero conecta'}catch(e){$('#aStat').textContent=aiErr(e)}});
 memUI();aiUI();
 if(biblio.length>=2){const med=a=>a.slice().sort((x,y)=>x-y)[a.length>>1];$('#sK').value=med(biblio.map(m=>m.K||10));$('#sD').value=med(biblio.map(m=>m.D||5));$('#sKv').textContent=$('#sK').value;$('#sDv').textContent=$('#sD').value}

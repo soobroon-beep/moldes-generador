@@ -31,9 +31,9 @@ App familiar y privada: sale el molde de fieltro a partir de la foto de una figu
 - 100 % automático: ella solo pone número, nombre, altura aproximada y la foto.
 - Orden: foto → dibujo a línea limpio sin cambiar nada → separar piezas → revisar que no falte ninguna → completar lo tapado → acomodar.
 - Meta: que la app sola dé un molde igual o mejor que el de referencia. En cada cambio, pasa una figura de prueba y enséñale el resultado en el chat; no le entregues moldes hechos a mano.
-- IA: Gemini por defecto y un modelo abierto de respaldo. La clave es propia de Moldes, no la de VORTEX. Gastar poco.
+- IA: Gemini por defecto y un modelo abierto de respaldo. La clave es propia de Moldes, no la de VORTEX. Gastar poco. Claude con clave de API es opcional y está a prueba (traza con curvas, `vectorial.js`).
 - Nunca subir al repo moldes, fotos de modelos ni el archivo del banco.
 
 ## Mapa
-- `motor.js` (geometría) · `perfiles.js`, `reconstruir.js`, `dibujo.js`, `formas.js`, `capas.js` · `filtros.js` (revisión) · `taller.js` · `banco.js` · `index.html` (interfaz) · `sam/` (recortador, no leer)
+- `motor.js` (geometría) · `perfiles.js`, `reconstruir.js`, `dibujo.js`, `formas.js`, `capas.js`, `vectorial.js` (método para Claude) · `filtros.js` (revisión) · `taller.js` · `banco.js` · `index.html` (interfaz) · `sam/` (recortador, no leer)
 - Pruebas: `node prueba-motor.cjs` y las demás `prueba-*.cjs`. Medición: `medicion/`. Detalle en `README.md`.

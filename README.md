@@ -24,7 +24,8 @@ Sin IA sólo sale un borrador sin nombres. Opciones:
 
 - **Gemini, gratis:** clave de https://aistudio.google.com/apikey. Se pega una vez en la app, o se abre el enlace con `#gk=CLAVE`.
 - **ChatGPT:** clave de API, de pago.
-- **Claude:** automático si la app se abre dentro de Claude.
+- **Claude con clave de API:** de pago, clave de https://platform.claude.com. Se pone en Ajustes. Usa su propio método (`vectorial.js`) y al terminar dice cuánto gastó. Si se queda sin saldo y hay clave de Google, sigue con Gemini.
+- **Claude, sin clave:** automático si la app se abre dentro de Claude.
 
 La clave se guarda sólo en el dispositivo. Nunca subir claves a este repositorio.
 
@@ -63,3 +64,12 @@ Si el redibujo falla, la app usa el método por foto (`motor.js`). `medicion/mid
 - Ojos: el ojo sale en óvalo limpio, contando el iris y el brillo que lleva encima; el iris sale redondo y recortado con el ojo.
 - Frutos, bolitas y centros tapados se completan en círculo, y las redondas del mismo nombre y color salen una sola vez con su cantidad, como «Frutos 3 piezas».
 
+## Método para Claude (`vectorial.js`)
+
+Claude no genera imágenes, así que no puede redibujar la foto a línea como Gemini. En su lugar traza:
+
+1. Ve la foto con cuadrícula en píxeles y dibuja cada pieza COMPLETA (también lo tapado) como un trazo de curvas u óvalo, de atrás hacia adelante, con nombre, color y cantidad. Las iguales van una vez, y en «copias» dice dónde va cada una de las otras.
+2. La app encima ese dibujo en la foto, de cerca, y Claude corrige lo que no cae en la orilla, agrega lo que falte y quita lo que sobre (hasta dos vueltas). Un contorno que se cruza consigo mismo se le regresa.
+3. Dentro de cada pieza se calca lo que lleva encima y se acomoda el molde.
+
+Son de 2 a 3 consultas por molde y no usa el recortador. Prueba sin IA: `node prueba-vectorial.cjs`.
